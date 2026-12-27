@@ -8,6 +8,7 @@ const relatorioAssinadoSchema = new mongoose.Schema({
     empresaNome: { type: String, required: true, trim: true },
     empresaCnpj: { type: String, default: null, trim: true },
     tipo: { type: String, enum: TIPOS_RELATORIO, required: true },
+    formato: { type: String, enum: ['PDF', 'XLSX'], default: 'PDF' },
     titulo: { type: String, required: true, trim: true },
     emitidoPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario', default: null },
     emitidoPorNome: { type: String, default: 'Sistema', trim: true },

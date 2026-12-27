@@ -12,6 +12,7 @@ router.get('/relatorios/emissoes', authenticator, tenantGuard(), requirePermissi
 router.get('/relatorios/equipe', authenticator, tenantGuard(), requirePermission('relatorios:ver'), PainelController.equipe);
 router.get('/relatorios/historico', authenticator, tenantGuard(), requirePermission('relatorios:ver'), PainelController.historicoRelatorios);
 router.post('/relatorios/pdf', authenticator, tenantGuard(), requirePermission('relatorios:exportar'), PainelController.exportarPdf);
+router.post('/relatorios/planilha', authenticator, tenantGuard(), requirePermission('relatorios:exportar'), PainelController.exportarPlanilha);
 
 // Rota pública com rate limit estrito para validação de autenticidade de relatórios assinados (QR Code / código).
 router.get('/validar/:codigo', validacaoRateLimit, PainelController.validarPublico);

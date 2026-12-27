@@ -21,6 +21,7 @@ const ROTULOS_ACOES: Record<string, string> = {
   ATUALIZAR_EMPRESA: 'Dados da empresa atualizados',
   ATUALIZAR_LOGO_EMPRESA: 'Logo da empresa atualizada',
   EXPORTAR_RELATORIO_PDF: 'Relatório PDF assinado exportado',
+  EXPORTAR_RELATORIO_PLANILHA: 'Planilha Excel (.xlsx) assinada exportada',
   ADMIN_CRIAR_EMPRESA: 'Empresa cadastrada (Opten)',
   ADMIN_ATUALIZAR_EMPRESA: 'Empresa/plano atualizado (Opten)',
   ACESSO_ASSISTIDO_INICIADO: 'Acesso assistido iniciado',

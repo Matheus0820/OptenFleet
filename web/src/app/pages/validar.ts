@@ -91,7 +91,9 @@ import { ValidacaoRelatorioPublica } from '../core/models';
                 <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40">
                   <p class="label mb-1">Emissão & Documento</p>
                   <p class="text-sm font-bold text-gray-800 dark:text-white">{{ r.titulo }}</p>
-                  <p class="mt-0.5 text-[11px] text-gray-400">Emitido em {{ r.emitidoEm | date: 'dd/MM/yyyy HH:mm:ss' }}</p>
+                  <p class="mt-0.5 text-[11px] text-gray-400">
+                    Formato: <b>{{ r.formato === 'XLSX' ? 'Planilha Excel (.xlsx)' : 'PDF Assinado' }}</b> · Emitido em {{ r.emitidoEm | date: 'dd/MM/yyyy HH:mm:ss' }}
+                  </p>
                 </div>
               </div>
 

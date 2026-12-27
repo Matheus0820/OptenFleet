@@ -198,6 +198,7 @@ export interface RelatorioAssinadoItem {
   id: string;
   codigo: string;
   tipo: 'EMISSOES' | 'EQUIPE' | 'COMPLETO';
+  formato?: 'PDF' | 'XLSX';
   titulo: string;
   emitidoPorNome: string;
   hashSha256: string;
@@ -212,6 +213,7 @@ export interface ValidacaoRelatorioPublica {
   algoritmo: string;
   codigo: string;
   tipo: 'EMISSOES' | 'EQUIPE' | 'COMPLETO';
+  formato?: 'PDF' | 'XLSX';
   titulo: string;
   empresa: { nomeFantasia: string; cnpjMascarado: string | null };
   emitidoEm: string;

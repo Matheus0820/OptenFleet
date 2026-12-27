@@ -13,6 +13,7 @@ import {
     sha256Hex,
     verificarAssinaturaRelatorio,
 } from '../src/services/assinatura.service.js';
+import { montarBufferPlanilha } from '../src/services/planilha-relatorio.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -103,4 +104,32 @@ test('Fase 2 assinatura digital: assina e verifica manifesto Ed25519 + SHA-256 e
 
     assert.equal(mascararCnpj('12.345.678/0001-90'), '12.***.***/0001-90');
     assert.equal(mascararCnpj('invalido'), null);
+});
+
+test('Fase 2 planilha Excel (.xlsx): gera workbook válido com abas de resumo, emissões e equipe', async () => {
+    const buf = await montarBufferPlanilha({
+        empresa: {
+            nomeFantasia: 'Solar RN', razaoSocial: 'Solar RN Ltda', cnpj: '12.345.678/0001-99',
+            tema: { corPrimaria: '#10b981' }, tarifas: { combustivelPorLitro: 6.19, energiaKwh: 0.89 },
+        },
+        titulo: 'Relatório Executivo Completo',
+        emitidoEm: new Date('2026-12-27T18:00:00.000Z'),
+        emitidoPorNome: 'Gestor Teste',
+        codigo: 'OPT-2026-AABBCCDD',
+        urlValidacao: 'http://localhost:3000/validar/OPT-2026-AABBCCDD',
+        hashSha256: sha256Hex('teste'),
+        chavePublicaFingerprint: 'ABCDEF0123456789',
+        dadosEmissoes: {
+            meses: [{ periodo: '2026-12', rotas: 2, distanciaKm: 100, litros: 10, co2Kg: 23, reducaoCo2Kg: 8 }],
+            totais: { co2Kg: 23, reducaoCo2Kg: 8, distanciaKm: 100 },
+        },
+        dadosEquipe: {
+            colaboradores: 1, horasSemanaisContratadas: 40, horasEmRotaNoMes: 12,
+            detalhe: [{ nome: 'Carlos', funcao: 'Técnico', temLogin: true, jornada: '08:00 - 16:00', cargaSemanalHoras: 40 }],
+        },
+    });
+    assert.ok(Buffer.isBuffer(buf) && buf.length > 2000);
+    // Assinatura ZIP/OOXML ("PK\x03\x04")
+    assert.equal(buf[0], 0x50);
+    assert.equal(buf[1], 0x4b);
 });
