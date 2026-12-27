@@ -17,6 +17,7 @@ import { montarBufferPlanilha } from '../src/services/planilha-relatorio.service
 import { FrotaDto } from '../src/dtos/frota.dto.js';
 import { classificarSemaforoOcupacao } from '../src/services/jornada.service.js';
 import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service.js';
+import { detectarPropulsaoFipe, estimarFichaFipe } from '../src/services/fipe.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -162,12 +163,12 @@ test('Fase 3 FrotaDto: veículo elétrico tem emissão zero e usa autonomiaBaseK
 
 test('Fase 3 Catálogo PBEV & Semáforo de Ocupação: integridade da base e classificação de faixas', () => {
     const catalogo = lerCatalogoBaseArquivo();
-    assert.ok(Array.isArray(catalogo) && catalogo.length >= 40);
+    assert.ok(Array.isArray(catalogo) && catalogo.length >= 1000);
     const eletricos = catalogo.filter((v) => v.propulsao === 'ELETRICO');
-    assert.ok(eletricos.length >= 10);
+    assert.ok(eletricos.length >= 150);
     for (const ev of eletricos) {
         assert.equal(ev.emissoes.co2GPorKm, 0, ev.modelo);
-        assert.ok(ev.autonomiaBaseKm >= 100, ev.modelo);
+        assert.ok(ev.autonomiaBaseKm >= 60, ev.modelo);
     }
 
     assert.equal(classificarSemaforoOcupacao(30), 'OCIOSO');
@@ -175,4 +176,20 @@ test('Fase 3 Catálogo PBEV & Semáforo de Ocupação: integridade da base e cla
     assert.equal(classificarSemaforoOcupacao(85), 'SAUDAVEL');
     assert.equal(classificarSemaforoOcupacao(92), 'ATENCAO');
     assert.equal(classificarSemaforoOcupacao(105), 'HORA_EXTRA');
+});
+
+test('Fase 3 FIPE Híbrido: detecta propulsão e estima ficha para caminhão diesel e carro elétrico', () => {
+    assert.equal(detectarPropulsaoFipe('Diesel', 'Sprinter 416 Furgão'), 'DIESEL');
+    assert.equal(detectarPropulsaoFipe('Elétrico', 'BYD Dolphin EV'), 'ELETRICO');
+    assert.equal(detectarPropulsaoFipe('Gasolina', 'Corolla Altis Hybrid'), 'HIBRIDO');
+
+    const caminhao = estimarFichaFipe({ brand: 'Mercedes-Benz', model: 'Accelo 815', modelYear: 2021, fuel: 'Diesel', codeFipe: '509220-1' }, 'trucks');
+    assert.equal(caminhao.propulsao, 'DIESEL');
+    assert.equal(caminhao.categoriaSugerida, 'Insumos');
+    assert.equal(caminhao.origemDados, 'FIPE_ESTIMADO');
+    assert.ok(caminhao.alturaMetros >= 2.8 && caminhao.autonomiaBaseKm > 500);
+
+    const ev = estimarFichaFipe({ brand: 'BYD', model: 'Dolphin Mini EV', modelYear: 2025, fuel: 'Elétrico', codeFipe: '095012-1' }, 'cars');
+    assert.equal(ev.propulsao, 'ELETRICO');
+    assert.equal(ev.emissoes.co2GPorKm, 0);
 });

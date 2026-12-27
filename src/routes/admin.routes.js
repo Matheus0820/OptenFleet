@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import AdminController from '../controllers/admin.controller.js';
+import AdminCatalogoController, { uploadCatalogo } from '../controllers/admin-catalogo.controller.js';
 import { authenticator } from '../middlewares/auth.middleware.js';
 import { requireOptenAdmin } from '../middlewares/authorization.middleware.js';
 
@@ -22,5 +23,11 @@ router.patch('/chamados/:id', AdminController.atualizarChamado);
 router.post('/chamados/:id/mensagens', AdminController.responderChamado);
 
 router.get('/auditoria', AdminController.listarAuditoria);
+
+router.get('/catalogo', AdminCatalogoController.listar);
+router.post('/catalogo', AdminCatalogoController.criar);
+router.post('/catalogo/importar', uploadCatalogo.single('arquivo'), AdminCatalogoController.importar);
+router.patch('/catalogo/:id', AdminCatalogoController.atualizar);
+router.delete('/catalogo/:id', AdminCatalogoController.remover);
 
 export default router;

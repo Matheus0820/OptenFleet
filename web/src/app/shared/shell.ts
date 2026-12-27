@@ -229,6 +229,7 @@ export class Shell implements OnInit, OnDestroy {
       return [
         { rota: '/admin/resumo', rotulo: 'Visão Geral', icone: 'dashboard' },
         { rota: '/admin/empresas', rotulo: 'Empresas Clientes', icone: 'building' },
+        { rota: '/admin/catalogo', rotulo: 'Catálogo de Veículos', icone: 'truck' },
         { rota: '/admin/chamados', rotulo: 'Chamados de Suporte', icone: 'support' },
         { rota: '/admin/configuracoes', rotulo: 'Configurações', icone: 'settings' },
         { rota: '/admin/auditoria', rotulo: 'Auditoria', icone: 'audit' },

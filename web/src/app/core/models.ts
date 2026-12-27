@@ -111,7 +111,7 @@ export interface CatalogoModeloGrupo {
 }
 
 export interface CatalogoVeiculoSpec {
-  id: string;
+  id: string | null;
   marca: string;
   modelo: string;
   versao: string;
@@ -129,6 +129,22 @@ export interface CatalogoVeiculoSpec {
   alturaMetros: number;
   emissoes: EmissoesVeiculo;
   fonte: string;
+  origemDados?: 'PBEV' | 'FIPE_COM_PBEV' | 'FIPE_ESTIMADO';
+  codigoFipe?: string | null;
+  precoFipe?: string | null;
+}
+
+export interface FipeOpcao {
+  codigo: string;
+  nome: string;
+}
+
+export interface AdminCatalogoResposta {
+  total: number;
+  pagina: number;
+  limite: number;
+  resumo: { total: number; eletricos: number; hibridos: number; combustao: number };
+  itens: CatalogoVeiculoSpec[];
 }
 
 export interface TipoServico {
