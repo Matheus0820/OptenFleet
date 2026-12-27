@@ -164,13 +164,81 @@ const agrupar = (lista: PermItem[]) => {
 
               @if (modoCampo() === 'existente') {
                 <div class="mt-3">
-                  <label class="label" for="colEx">Selecione o colaborador sem login (puxa o nome automaticamente)</label>
-                  <select id="colEx" class="input" name="colEx" [(ngModel)]="f.colaboradorId" (ngModelChange)="aoSelecionarColaborador($event)" required>
-                    <option value="">Escolha um colaborador…</option>
-                    @for (c of colaboradoresSemLogin(); track c.id) {
-                      <option [value]="c.id">{{ c.nome }} — {{ c.funcao }} ({{ c.horaInicioExpediente }}h–{{ c.horaFimExpediente }}h)</option>
-                    }
-                  </select>
+                  <label class="label" for="colBusca">Pesquisar colaborador sem acesso (puxa o nome automaticamente)</label>
+                  @if (colabSelecionado(); as sel) {
+                    <div class="flex items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 dark:border-emerald-800 dark:bg-emerald-950/40">
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-xs font-black text-white">
+                          {{ (sel.nome || '?').charAt(0).toUpperCase() }}
+                        </div>
+                        <div class="min-w-0">
+                          <p class="truncate text-xs font-bold text-gray-800 dark:text-white">{{ sel.nome }}</p>
+                          <p class="text-[11px] text-emerald-700 dark:text-emerald-300">{{ sel.funcao }} · {{ sel.horaInicioExpediente }}h–{{ sel.horaFimExpediente }}h · Sem acesso</p>
+                        </div>
+                      </div>
+                      <button type="button"
+                              (click)="limparColaboradorSelecionado()"
+                              class="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-600 transition-colors hover:border-red-300 hover:text-red-500 dark:border-emerald-800 dark:bg-gray-900 dark:text-gray-300">
+                        Trocar
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="relative">
+                      <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                      <input id="colBusca"
+                             type="text"
+                             autocomplete="off"
+                             class="input pl-10!"
+                             name="colBusca"
+                             role="combobox"
+                             [attr.aria-expanded]="dropdownColabAberto()"
+                             aria-controls="colBuscaLista"
+                             aria-autocomplete="list"
+                             [ngModel]="buscaColab()"
+                             (ngModelChange)="aoDigitarBuscaColab($event)"
+                             (focus)="abrirDropdownColab()"
+                             (blur)="fecharDropdownColab()"
+                             (keydown)="aoTeclarBuscaColab($event)"
+                             placeholder="Digite o nome do colaborador sem acesso…" />
+                      @if (buscaColab()) {
+                        <button type="button"
+                                (mousedown)="$event.preventDefault(); aoDigitarBuscaColab('')"
+                                aria-label="Limpar busca"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                        </button>
+                      }
+                      @if (dropdownColabAberto()) {
+                        <ul id="colBuscaLista" role="listbox"
+                            class="absolute left-0 right-0 z-30 mt-1.5 max-h-48 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+                          @for (c of colaboradoresSemLoginFiltrados(); track c.id; let idx = $index) {
+                            <li role="option" [attr.aria-selected]="indiceColabAtivo() === idx">
+                              <button type="button"
+                                      (mousedown)="$event.preventDefault(); selecionarColaborador(c)"
+                                      (mouseenter)="indiceColabAtivo.set(idx)"
+                                      class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors"
+                                      [class]="indiceColabAtivo() === idx ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800'">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                  <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-[11px] font-black text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                    {{ (c.nome || '?').charAt(0).toUpperCase() }}
+                                  </span>
+                                  <div class="min-w-0">
+                                    <p class="truncate text-xs font-bold">{{ c.nome }}</p>
+                                    <p class="text-[10px] text-gray-400">{{ c.funcao }} · {{ c.horaInicioExpediente }}h–{{ c.horaFimExpediente }}h</p>
+                                  </div>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400">Sem acesso</span>
+                              </button>
+                            </li>
+                          } @empty {
+                            <li class="px-3 py-4 text-center text-xs text-gray-400">
+                              Nenhum colaborador sem acesso encontrado para "{{ buscaColab() }}".
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
+                  }
                 </div>
               }
 
@@ -447,10 +515,24 @@ export class Usuarios {
   linkGerado = signal('');
 
   modoCampo = signal<ModoCampo>('criar');
+  buscaColab = signal('');
+  dropdownColabAberto = signal(false);
+  indiceColabAtivo = signal(0);
+  colabSelecionado = signal<Colaborador | null>(null);
   permissoesSel = signal<string[]>([]);
   buscaPerm = signal('');
 
-  colaboradoresSemLogin = computed(() => this.colaboradores().filter((c) => !c.temLogin));
+  colaboradoresSemLogin = computed(() => this.colaboradores().filter((c) => !c.temLogin && !c.user_id));
+
+  colaboradoresSemLoginFiltrados = computed(() => {
+    const q = this.buscaColab().trim().toLowerCase();
+    const lista = this.colaboradoresSemLogin();
+    if (!q) return lista;
+    return lista.filter((c) =>
+      (c.nome ?? '').toLowerCase().includes(q)
+      || c.funcao.toLowerCase().includes(q),
+    );
+  });
 
   catalogoItens = computed<PermItem[]>(() =>
     this.catalogo().map((id) => ({
@@ -504,6 +586,7 @@ export class Usuarios {
     this.editandoId.set(null);
     this.editandoColaboradorExistente.set(null);
     this.buscaPerm.set('');
+    this.limparEstadoAutocompleteColab();
     this.modoCampo.set('criar'); // Perfil inicial é Técnico de Campo -> sugere já cadastrar em campo!
     this.f = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', ativo: true, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
     this.permissoesSel.set([...(this.mapaPerfis()['TECNICO_CAMPO'] ?? [])]);
@@ -514,24 +597,82 @@ export class Usuarios {
     this.editandoId.set(u.id);
     this.editandoColaboradorExistente.set(u.colaborador ?? null);
     this.buscaPerm.set('');
+    this.limparEstadoAutocompleteColab();
     this.modoCampo.set('nenhum');
     this.f = { nome: u.nome, email: u.email, perfil: u.perfil, senha: '', ativo: u.ativo !== false, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
     this.permissoesSel.set([...(u.permissoes ?? [])]);
     this.erroModal.set(''); this.aberto.set(true);
   }
 
+  private limparEstadoAutocompleteColab() {
+    this.buscaColab.set('');
+    this.dropdownColabAberto.set(false);
+    this.indiceColabAtivo.set(0);
+    this.colabSelecionado.set(null);
+  }
+
   mudarModoCampo(m: ModoCampo) {
     this.modoCampo.set(m);
-    if (m === 'existente' && !this.f.colaboradorId && this.colaboradoresSemLogin().length) {
-      this.f.colaboradorId = this.colaboradoresSemLogin()[0].id;
-      this.aoSelecionarColaborador(this.f.colaboradorId);
+    if (m === 'existente') {
+      if (!this.colabSelecionado()) {
+        this.buscaColab.set('');
+        this.indiceColabAtivo.set(0);
+        this.dropdownColabAberto.set(true);
+      }
+    } else {
+      this.f.colaboradorId = '';
+      this.limparEstadoAutocompleteColab();
     }
   }
 
-  aoSelecionarColaborador(colabId: string) {
-    const colab = this.colaboradoresSemLogin().find((c) => c.id === colabId);
-    if (colab?.nome) {
-      this.f.nome = colab.nome;
+  abrirDropdownColab() {
+    this.indiceColabAtivo.set(0);
+    this.dropdownColabAberto.set(true);
+  }
+
+  fecharDropdownColab() {
+    this.dropdownColabAberto.set(false);
+  }
+
+  aoDigitarBuscaColab(valor: string) {
+    this.buscaColab.set(valor);
+    this.indiceColabAtivo.set(0);
+    this.dropdownColabAberto.set(true);
+  }
+
+  selecionarColaborador(c: Colaborador) {
+    this.colabSelecionado.set(c);
+    this.f.colaboradorId = c.id;
+    if (c.nome) this.f.nome = c.nome;
+    this.buscaColab.set(c.nome ?? '');
+    this.dropdownColabAberto.set(false);
+    this.erroModal.set('');
+  }
+
+  limparColaboradorSelecionado() {
+    this.colabSelecionado.set(null);
+    this.f.colaboradorId = '';
+    this.buscaColab.set('');
+    this.indiceColabAtivo.set(0);
+    this.dropdownColabAberto.set(true);
+  }
+
+  aoTeclarBuscaColab(ev: KeyboardEvent) {
+    const lista = this.colaboradoresSemLoginFiltrados();
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      this.dropdownColabAberto.set(true);
+      if (lista.length) this.indiceColabAtivo.set((this.indiceColabAtivo() + 1) % lista.length);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      this.dropdownColabAberto.set(true);
+      if (lista.length) this.indiceColabAtivo.set((this.indiceColabAtivo() - 1 + lista.length) % lista.length);
+    } else if (ev.key === 'Enter' && this.dropdownColabAberto()) {
+      ev.preventDefault();
+      const escolhido = lista[this.indiceColabAtivo()];
+      if (escolhido) this.selecionarColaborador(escolhido);
+    } else if (ev.key === 'Escape') {
+      this.dropdownColabAberto.set(false);
     }
   }
 
@@ -564,6 +705,10 @@ export class Usuarios {
   limparTodas() { this.permissoesSel.set([]); }
 
   salvar() {
+    if (!this.editandoColaboradorExistente() && this.modoCampo() === 'existente' && !this.f.colaboradorId) {
+      this.erroModal.set('Pesquise e selecione um colaborador sem acesso na lista.');
+      return;
+    }
     this.salvando.set(true); this.erroModal.set('');
     const id = this.editandoId();
     const corpo: any = { nome: this.f.nome, email: this.f.email, perfil: this.f.perfil, permissoes: this.permissoesSel() };
