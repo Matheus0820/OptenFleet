@@ -2,9 +2,10 @@ import bcrypt from 'bcrypt';
 import UsuarioRepository from '../repositories/usuarios.repository.js';
 import ColaboradorRepository from '../repositories/colaboradores.repository.js';
 import { UsuarioDto } from '../dtos/usuarios.dto.js';
+import { env } from '../config/env.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
-const hash = (senha) => bcrypt.hash(senha, 10);
+const hash = (senha) => bcrypt.hash(senha, env.bcryptRounds);
 
 class UsuarioService {
     static async findAll() {
@@ -33,7 +34,7 @@ class UsuarioService {
         return new UsuarioDto(novo);
     }
 
-    static async atualizar(dados, id, solicitante) {
+    static async atualizar(dados, id) {
         const salvo = await UsuarioRepository.findById(id);
         if (!salvo) throw naoEncontrado('Usuário');
 

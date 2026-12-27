@@ -3,13 +3,13 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Veiculo } from '../core/models';
-import { Alerta, Modal } from '../shared/ui';
+import { Alerta, ConfirmModal, Modal } from '../shared/ui';
 
 const vazio = () => ({ marca: '', modelo: '', categoria: 'Insumos', anoFabricacao: new Date().getFullYear(), placa: '', capacidadeCarga: 1, capacidadeMaximaTanque: 60, quilometroPorLitro: 10 });
 
 @Component({
   selector: 'app-veiculos',
-  imports: [FormsModule, DecimalPipe, Alerta, Modal],
+  imports: [FormsModule, DecimalPipe, Alerta, Modal, ConfirmModal],
   template: `
     <div class="mb-6 flex items-center justify-between">
       <h2 class="text-lg font-bold text-gray-800 dark:text-white">Frota Operacional</h2>
@@ -29,7 +29,16 @@ const vazio = () => ({ marca: '', modelo: '', categoria: 'Insumos', anoFabricaca
               <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ v.capacidadeCarga }} {{ v.categoria === 'Pessoas' ? 'pessoas' : 'itens' }}</td>
               <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ v.autonomiaKm | number: '1.0-0' }} km</td>
               <td class="px-6 py-4 font-black text-emerald-600 dark:text-emerald-400">{{ v.emissaoCo2KgPorKm | number: '1.2-3' }} kg</td>
-              <td class="px-6 py-4 text-center"><button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + v.placa" (click)="remover(v)"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button></td>
+              <td class="px-6 py-4 text-center">
+                <div class="inline-flex items-center gap-1">
+                  <button class="p-2 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + v.placa" (click)="editar(v)">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                  <button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + v.placa" (click)="pedirRemocao(v)">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
+                  </button>
+                </div>
+              </td>
             </tr>
           } @empty { <tr><td colspan="6" class="px-6 py-8 text-center text-gray-400">Nenhum veículo cadastrado.</td></tr> }
         </tbody>
@@ -37,7 +46,7 @@ const vazio = () => ({ marca: '', modelo: '', categoria: 'Insumos', anoFabricaca
     </div>
 
     @if (aberto()) {
-      <app-modal titulo="Cadastrar Veículo" (fechar)="aberto.set(false)">
+      <app-modal [titulo]="editandoId() ? 'Editar Veículo' : 'Cadastrar Veículo'" (fechar)="aberto.set(false)">
         <form class="grid grid-cols-2 gap-4" (ngSubmit)="salvar()">
           <div><label class="label" for="marca">Marca</label><input id="marca" class="input" name="marca" [(ngModel)]="f.marca" required /></div>
           <div><label class="label" for="modelo">Modelo</label><input id="modelo" class="input" name="modelo" [(ngModel)]="f.modelo" required /></div>
@@ -50,10 +59,18 @@ const vazio = () => ({ marca: '', modelo: '', categoria: 'Insumos', anoFabricaca
           <div><label class="label" for="kml">Consumo (km/L)</label><input id="kml" class="input" type="number" min="0.1" step="0.1" name="kml" [(ngModel)]="f.quilometroPorLitro" required /></div>
           <div class="col-span-2 space-y-3">
             <app-alerta [texto]="erroModal()" />
-            <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : 'Salvar veículo' }}</button>
+            <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : (editandoId() ? 'Atualizar veículo' : 'Salvar veículo') }}</button>
           </div>
         </form>
       </app-modal>
+    }
+
+    @if (alvoRemocao(); as v) {
+      <app-confirmar titulo="Remover veículo"
+                     [mensagem]="'Deseja remover o veículo ' + v.marca + ' ' + v.modelo + ' (' + v.placa + ')?'"
+                     [carregando]="removendo()"
+                     (cancelar)="alvoRemocao.set(null)"
+                     (confirmar)="confirmarRemocao()" />
     }`,
 })
 export class Veiculos {
@@ -61,23 +78,57 @@ export class Veiculos {
   itens = signal<Veiculo[]>([]);
   erro = signal(''); erroModal = signal('');
   aberto = signal(false); salvando = signal(false);
+  editandoId = signal<string | null>(null);
+  alvoRemocao = signal<Veiculo | null>(null);
+  removendo = signal(false);
   f: any = vazio();
 
   constructor() { this.carregar(); }
 
   carregar() { this.api.list<Veiculo>('frota').subscribe({ next: (r) => this.itens.set(r), error: (e) => this.erro.set(mensagemErro(e)) }); }
-  abrir() { this.f = vazio(); this.erroModal.set(''); this.aberto.set(true); }
+
+  abrir() {
+    this.editandoId.set(null);
+    this.f = vazio();
+    this.erroModal.set('');
+    this.aberto.set(true);
+  }
+
+  editar(v: Veiculo) {
+    this.editandoId.set(v.id);
+    this.f = {
+      marca: v.marca,
+      modelo: v.modelo,
+      categoria: v.categoria,
+      anoFabricacao: v.anoFabricacao,
+      placa: v.placa,
+      capacidadeCarga: v.capacidadeCarga,
+      capacidadeMaximaTanque: v.capacidadeMaximaTanque,
+      quilometroPorLitro: v.quilometroPorLitro,
+    };
+    this.erroModal.set('');
+    this.aberto.set(true);
+  }
 
   salvar() {
     this.salvando.set(true); this.erroModal.set('');
-    this.api.create('frota', this.f).subscribe({
+    const id = this.editandoId();
+    const req = id ? this.api.update('frota', id, this.f) : this.api.create('frota', this.f);
+    req.subscribe({
       next: () => { this.aberto.set(false); this.salvando.set(false); this.carregar(); },
       error: (e) => { this.erroModal.set(mensagemErro(e)); this.salvando.set(false); },
     });
   }
 
-  remover(v: Veiculo) {
-    if (!confirm(`Remover o veículo ${v.placa}?`)) return;
-    this.api.remove('frota', v.id).subscribe({ next: () => this.carregar(), error: (e) => this.erro.set(mensagemErro(e)) });
+  pedirRemocao(v: Veiculo) { this.alvoRemocao.set(v); }
+
+  confirmarRemocao() {
+    const v = this.alvoRemocao();
+    if (!v) return;
+    this.removendo.set(true);
+    this.api.remove('frota', v.id).subscribe({
+      next: () => { this.removendo.set(false); this.alvoRemocao.set(null); this.carregar(); },
+      error: (e) => { this.removendo.set(false); this.alvoRemocao.set(null); this.erro.set(mensagemErro(e)); },
+    });
   }
 }

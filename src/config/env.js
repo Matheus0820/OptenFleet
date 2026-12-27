@@ -1,14 +1,65 @@
 import 'dotenv/config';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+const detectarPython = () => {
+    if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
+    const candidatos = [
+        path.join(ROOT_DIR, '.venv', 'Scripts', 'python.exe'),
+        path.join(ROOT_DIR, '.venv', 'bin', 'python'),
+    ];
+    for (const c of candidatos) {
+        if (fs.existsSync(c)) return c;
+    }
+    return 'python3';
+};
+
+const parseTrustProxy = (valor, isProd) => {
+    if (valor === undefined || valor === '') return isProd ? 1 : false;
+    if (valor === 'true') return true;
+    if (valor === 'false') return false;
+    const n = Number(valor);
+    return Number.isNaN(n) ? valor : n;
+};
+
+const SEGREDOS_FRACOS = new Set([
+    'changeme', 'secret', 'jwt_secret', 'optenfleet', '1234567890123456',
+    'troque-por-um-segredo-forte', 'segredo', 'password',
+]);
 
 // Configurações lidas em tempo de uso (getters) para facilitar testes.
 export const env = {
+    get nodeEnv() { return process.env.NODE_ENV || 'development'; },
+    get isProd() { return this.nodeEnv === 'production'; },
     get port() { return Number(process.env.PORT) || 3000; },
     get jwtSecret() { return process.env.JWT_SECRET; },
     get mongoUrl() { return process.env.MONGODB_URL; },
-    get pythonBin() { return process.env.PYTHON_BIN || 'python3'; },
+    get pythonBin() { return detectarPython(); },
     get solverTimeLimit() { return Number(process.env.SOLVER_TIME_LIMIT) || 10; },
     // Servidor OSRM para matriz de distância/tempo. Vazio = usa estimativa haversine.
     get osrmUrl() { return process.env.OSRM_URL ?? 'https://router.project-osrm.org'; },
+    get trustProxy() { return parseTrustProxy(process.env.TRUST_PROXY, this.isProd); },
+    get corsOrigins() {
+        return (process.env.CORS_ORIGINS || '')
+            .split(',')
+            .map((o) => o.trim())
+            .filter(Boolean);
+    },
+    get swaggerEnabled() {
+        if (process.env.SWAGGER_ENABLED === 'true') return true;
+        if (process.env.SWAGGER_ENABLED === 'false') return false;
+        return !this.isProd;
+    },
+    get bcryptRounds() {
+        const rounds = Number(process.env.BCRYPT_ROUNDS) || 12;
+        return Math.min(15, Math.max(10, rounds));
+    },
+    get logLevel() {
+        return process.env.LOG_LEVEL || (this.nodeEnv === 'test' ? 'silent' : 'info');
+    },
     get deposito() {
         return {
             nome: process.env.DEPOT_NOME || 'Depósito Opt.en',
@@ -23,7 +74,13 @@ export function validateEnv() {
     if (faltando.length) {
         throw new Error(`Variáveis de ambiente obrigatórias ausentes: ${faltando.join(', ')}`);
     }
-    if (process.env.JWT_SECRET.length < 16) {
-        throw new Error('JWT_SECRET deve ter pelo menos 16 caracteres.');
+
+    const secret = process.env.JWT_SECRET;
+    const minLen = env.isProd ? 32 : 16;
+    if (secret.length < minLen) {
+        throw new Error(`JWT_SECRET deve ter pelo menos ${minLen} caracteres${env.isProd ? ' em produção' : ''}.`);
+    }
+    if (env.isProd && SEGREDOS_FRACOS.has(secret.toLowerCase())) {
+        throw new Error('JWT_SECRET inseguro detectado em produção. Gere um segredo aleatório forte.');
     }
 }
