@@ -1,10 +1,47 @@
+import bcrypt from 'bcrypt';
 import ColaboradorRepository from '../repositories/colaboradores.repository.js';
 import UsuarioRepository from '../repositories/usuarios.repository.js';
+import Empresa from '../models/empresas.model.js';
 import { ColaboradorDto } from '../dtos/colaboradores.dto.js';
+import { env } from '../config/env.js';
+import { PERFIS_EMPRESA, nivelParaPerfil, resolverPermissoes } from '../config/permissoes.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
 const JORNADA_ESTAGIARIO_H = 6;
 const JORNADA_PADRAO_H = 8;
+
+const criarContaParaColaborador = async ({ criarUsuario, nome, empresaId }) => {
+    const empresa = await Empresa.findById(empresaId).lean();
+    const limite = empresa?.limites?.maxUsuarios;
+    if (limite) {
+        const ativos = await UsuarioRepository.count({ empresa: empresaId, escopo: 'EMPRESA', ativo: { $ne: false } });
+        if (ativos >= limite) {
+            throw httpError(403, `Limite de usuários ativos do plano ${empresa.plano} atingido (${limite}).`);
+        }
+    }
+    const email = String(criarUsuario.email).trim().toLowerCase();
+    if (await UsuarioRepository.findByEmail(email)) {
+        throw httpError(409, 'Já existe um usuário cadastrado com este e-mail.');
+    }
+
+    const perfil = criarUsuario.perfil && PERFIS_EMPRESA[criarUsuario.perfil] ? criarUsuario.perfil : 'TECNICO_CAMPO';
+    const nivelAcesso = nivelParaPerfil(perfil);
+    const permissoes = Array.isArray(criarUsuario.permissoes) && criarUsuario.permissoes.length > 0
+        ? resolverPermissoes({ escopo: 'EMPRESA', perfil, nivelAcesso, permissoes: criarUsuario.permissoes })
+        : [];
+
+    return UsuarioRepository.create({
+        nome,
+        email,
+        escopo: 'EMPRESA',
+        empresa: empresaId,
+        nivelAcesso,
+        perfil,
+        permissoes,
+        ativo: true,
+        senha: await bcrypt.hash(criarUsuario.senha, env.bcryptRounds),
+    });
+};
 
 class ColaboradorService {
     static async findAll(empresaId) {
@@ -29,11 +66,12 @@ class ColaboradorService {
         return { horasTrabalhoPorDia, horaFimExpediente };
     }
 
-    // Colaborador pode existir COM ou SEM usuário de login vinculado (desacoplado de perfil/permissões).
+    // Suporta 3 fluxos: (1) sem login, (2) vincular usuário existente (`user_id`), (3) criar conta de acesso agora (`criarUsuario`).
     static async create(dados, empresaId) {
         const calculado = this.calcularDados(dados);
 
         let userId = null;
+        let usuarioCriado = null;
         let nome = dados.nome?.trim() || '';
 
         if (dados.user_id) {
@@ -44,19 +82,28 @@ class ColaboradorService {
             }
             userId = usuario._id;
             if (!nome) nome = usuario.nome;
+        } else if (dados.criarUsuario) {
+            if (!nome) throw httpError(400, 'Informe o nome do colaborador para criar a conta de acesso.');
+            usuarioCriado = await criarContaParaColaborador({ criarUsuario: dados.criarUsuario, nome, empresaId });
+            userId = usuarioCriado._id;
         }
 
         if (!nome) throw httpError(400, 'Informe o nome do colaborador ou selecione um usuário.');
 
-        const novo = await ColaboradorRepository.create({
-            empresa: empresaId,
-            nome,
-            user_id: userId,
-            funcao: dados.funcao,
-            horaInicioExpediente: dados.horaInicioExpediente,
-            ...calculado,
-        });
-        return new ColaboradorDto(novo);
+        try {
+            const novo = await ColaboradorRepository.create({
+                empresa: empresaId,
+                nome,
+                user_id: userId,
+                funcao: dados.funcao,
+                horaInicioExpediente: dados.horaInicioExpediente,
+                ...calculado,
+            });
+            return new ColaboradorDto(novo);
+        } catch (err) {
+            if (usuarioCriado) await UsuarioRepository.delete(usuarioCriado._id).catch(() => {});
+            throw err;
+        }
     }
 
     static async atualizar(dados, id, empresaId) {
@@ -68,10 +115,16 @@ class ColaboradorService {
             horaInicioExpediente: dados.horaInicioExpediente ?? salvo.horaInicioExpediente,
         };
         const update = { ...mesclado, ...this.calcularDados(mesclado) };
-        if (dados.nome !== undefined && dados.nome.trim()) update.nome = dados.nome.trim();
+        const nomeFinal = dados.nome !== undefined && dados.nome.trim() ? dados.nome.trim() : salvo.nome;
+        update.nome = nomeFinal;
         if (dados.ativo !== undefined) update.ativo = Boolean(dados.ativo);
 
-        if (dados.user_id !== undefined) {
+        let usuarioCriado = null;
+        if (dados.criarUsuario) {
+            if (salvo.user_id) throw httpError(409, 'Este colaborador já possui conta de acesso vinculada.');
+            usuarioCriado = await criarContaParaColaborador({ criarUsuario: dados.criarUsuario, nome: nomeFinal, empresaId });
+            update.user_id = usuarioCriado._id;
+        } else if (dados.user_id !== undefined) {
             if (dados.user_id === null || dados.user_id === '') {
                 update.user_id = null;
             } else {
@@ -85,8 +138,13 @@ class ColaboradorService {
             }
         }
 
-        const atualizado = await ColaboradorRepository.updateInEmpresa(update, id, empresaId);
-        return new ColaboradorDto(atualizado);
+        try {
+            const atualizado = await ColaboradorRepository.updateInEmpresa(update, id, empresaId);
+            return new ColaboradorDto(atualizado);
+        } catch (err) {
+            if (usuarioCriado) await UsuarioRepository.delete(usuarioCriado._id).catch(() => {});
+            throw err;
+        }
     }
 
     static put(dados, id, empresaId) { return this.atualizar(dados, id, empresaId); }

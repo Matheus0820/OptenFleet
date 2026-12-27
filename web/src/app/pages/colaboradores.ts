@@ -6,7 +6,15 @@ import { Colaborador, Usuario } from '../core/models';
 import { Alerta, ConfirmModal, Modal } from '../shared/ui';
 
 const FUNCOES = ['Ajudante', 'Técnico', 'Engenheiro', 'Estagiário'];
+const PERFIS = [
+  { id: 'TECNICO_CAMPO', rotulo: 'Técnico de Campo' },
+  { id: 'GESTOR_OPERACOES', rotulo: 'Gestor de Operações' },
+  { id: 'ADMIN_EMPRESA', rotulo: 'Admin da Empresa' },
+  { id: 'FINANCEIRO_ESG', rotulo: 'Financeiro / ESG' },
+];
 const pad = (h: number) => String(h).padStart(2, '0') + ':00';
+
+type ModoAcesso = 'sem_login' | 'existente' | 'criar';
 
 @Component({
   selector: 'app-colaboradores',
@@ -15,7 +23,7 @@ const pad = (h: number) => String(h).padStart(2, '0') + ':00';
     <div class="mb-8 flex items-center justify-between">
       <div>
         <h2 class="text-lg font-bold text-gray-800 dark:text-white">Recursos Humanos</h2>
-        <p class="text-xs text-gray-400">Colaboradores podem atuar em campo com ou sem conta de login no sistema.</p>
+        <p class="text-xs text-gray-400">Cadastre colaboradores sem login, vincule a usuários existentes ou já crie o acesso na hora.</p>
       </div>
       @if (auth.temPermissao('colaboradores:gerenciar')) { <button class="btn-primary" type="button" (click)="abrir()">+ Novo Colaborador</button> }
     </div>
@@ -52,28 +60,82 @@ const pad = (h: number) => String(h).padStart(2, '0') + ':00';
     </div>
 
     @if (aberto()) {
-      <app-modal [titulo]="editandoId() ? 'Editar Colaborador' : 'Novo Colaborador'" (fechar)="aberto.set(false)">
+      <app-modal [titulo]="editandoId() ? 'Editar Colaborador' : 'Novo Colaborador'"
+                 subtitulo="Defina a função, jornada e se este colaborador terá conta de acesso ao sistema."
+                 (fechar)="aberto.set(false)">
         <form class="space-y-4" (ngSubmit)="salvar()">
+          <!-- Modo de acesso ao sistema -->
+          @if (auth.temPermissao('usuarios:gerenciar') || auth.temPermissao('usuarios:ver')) {
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
+              <p class="label mb-2">Acesso ao Sistema (Login)</p>
+              <div class="grid gap-2" [class]="auth.temPermissao('usuarios:gerenciar') && !jaTemLogin() ? 'grid-cols-3' : 'grid-cols-2'">
+                <button type="button" (click)="mudarModoAcesso('sem_login')"
+                        class="rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors"
+                        [class]="modoAcesso() === 'sem_login' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'">
+                  Sem login
+                </button>
+                <button type="button" (click)="mudarModoAcesso('existente')"
+                        [disabled]="!usuariosDisponiveis().length"
+                        class="rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors disabled:opacity-45"
+                        [class]="modoAcesso() === 'existente' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'">
+                  Usuário existente ({{ usuariosDisponiveis().length }})
+                </button>
+                @if (auth.temPermissao('usuarios:gerenciar') && !jaTemLogin()) {
+                  <button type="button" (click)="mudarModoAcesso('criar')"
+                          class="rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors"
+                          [class]="modoAcesso() === 'criar' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'">
+                    + Criar acesso agora
+                  </button>
+                }
+              </div>
+
+              @if (modoAcesso() === 'existente') {
+                <div class="mt-3">
+                  <label class="label" for="usr">Selecione o usuário (puxa o nome automaticamente)</label>
+                  <select id="usr" class="input" name="usr" [(ngModel)]="f.user_id" (ngModelChange)="aoSelecionarUsuario($event)" required>
+                    <option value="">Escolha um usuário…</option>
+                    @for (u of usuariosDisponiveis(); track u.id) {
+                      <option [value]="u.id">{{ u.nome }} — {{ u.email }} ({{ u.perfil }})</option>
+                    }
+                  </select>
+                </div>
+              }
+
+              @if (modoAcesso() === 'criar') {
+                <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div class="sm:col-span-2">
+                    <label class="label" for="acEmail">E-mail de acesso</label>
+                    <input id="acEmail" class="input" type="email" name="acEmail" [(ngModel)]="f.acessoEmail" required placeholder="colaborador@empresa.com.br" />
+                  </div>
+                  <div>
+                    <label class="label" for="acSenha">Senha inicial</label>
+                    <input id="acSenha" class="input" type="password" name="acSenha" [(ngModel)]="f.acessoSenha" required minlength="6" placeholder="Mín. 6 chars + número" />
+                  </div>
+                  <div>
+                    <label class="label" for="acPerfil">Perfil de acesso</label>
+                    <select id="acPerfil" class="input" name="acPerfil" [(ngModel)]="f.acessoPerfil">
+                      @for (p of perfis; track p.id) { <option [value]="p.id">{{ p.rotulo }}</option> }
+                    </select>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+
           <div>
             <label class="label" for="nomeCol">Nome completo</label>
             <input id="nomeCol" class="input" name="nomeCol" [(ngModel)]="f.nome" required placeholder="Ex.: Marcos Silva" />
           </div>
-          @if (auth.temPermissao('usuarios:ver')) {
-            <div>
-              <label class="label" for="usr">Vincular a usuário de login (opcional)</label>
-              <select id="usr" class="input" name="usr" [(ngModel)]="f.user_id">
-                <option value="">Sem acesso ao sistema (apenas equipe de campo)</option>
-                @for (u of usuariosDisponiveis(); track u.id) { <option [value]="u.id">{{ u.nome }} — {{ u.email }} ({{ u.perfil }})</option> }
-              </select>
-            </div>
-          }
+
           <div class="grid grid-cols-2 gap-4">
             <div><label class="label" for="fn">Função</label><select id="fn" class="input" name="fn" [(ngModel)]="f.funcao">@for (x of funcoes; track x) { <option>{{ x }}</option> }</select></div>
             <div><label class="label" for="hi">Início do expediente (h)</label><input id="hi" class="input" type="number" min="0" max="23" name="hi" [(ngModel)]="f.horaInicioExpediente" required /></div>
           </div>
           <p class="text-[11px] text-gray-400">Jornada: 8h (Ajudante, Técnico, Engenheiro) ou 6h (Estagiário). O fim do expediente é calculado.</p>
           <app-alerta [texto]="erroModal()" />
-          <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : (editandoId() ? 'Atualizar colaborador' : 'Salvar colaborador') }}</button>
+          <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">
+            {{ salvando() ? 'Salvando…' : (modoAcesso() === 'criar' ? 'Salvar colaborador e criar acesso' : (editandoId() ? 'Atualizar colaborador' : 'Salvar colaborador')) }}
+          </button>
         </form>
       </app-modal>
     }
@@ -90,17 +152,20 @@ export class Colaboradores {
   private api = inject(Api);
   auth = inject(Auth);
   funcoes = FUNCOES;
+  perfis = PERFIS;
   hora = pad;
   itens = signal<Colaborador[]>([]);
   usuarios = signal<Usuario[]>([]);
   erro = signal(''); erroModal = signal('');
   aberto = signal(false); salvando = signal(false);
   editandoId = signal<string | null>(null);
+  jaTemLogin = signal(false);
+  modoAcesso = signal<ModoAcesso>('sem_login');
   alvoRemocao = signal<Colaborador | null>(null);
   removendo = signal(false);
   f: any = {};
 
-  // Qualquer usuário da empresa ainda não vinculado (ou o próprio usuário já vinculado ao colaborador editado).
+  // Usuários da empresa ainda não vinculados a outro colaborador (ou o próprio usuário já vinculado ao editado).
   usuariosDisponiveis = computed(() => {
     const editId = this.editandoId();
     const usados = new Set(this.itens().filter((c) => c.id !== editId && c.user_id).map((c) => c.user_id));
@@ -116,25 +181,67 @@ export class Colaboradores {
 
   abrir() {
     this.editandoId.set(null);
-    this.f = { nome: '', user_id: '', funcao: 'Técnico', horaInicioExpediente: 8 };
+    this.jaTemLogin.set(false);
+    this.modoAcesso.set('sem_login');
+    this.f = { nome: '', user_id: '', funcao: 'Técnico', horaInicioExpediente: 8, acessoEmail: '', acessoSenha: '', acessoPerfil: 'TECNICO_CAMPO' };
     this.erroModal.set(''); this.aberto.set(true);
   }
 
   editar(c: Colaborador) {
     this.editandoId.set(c.id);
-    this.f = { nome: c.nome ?? '', user_id: c.user_id ?? '', funcao: c.funcao, horaInicioExpediente: c.horaInicioExpediente };
+    this.jaTemLogin.set(c.temLogin);
+    this.modoAcesso.set(c.temLogin ? 'existente' : 'sem_login');
+    this.f = {
+      nome: c.nome ?? '',
+      user_id: c.user_id ?? '',
+      funcao: c.funcao,
+      horaInicioExpediente: c.horaInicioExpediente,
+      acessoEmail: '',
+      acessoSenha: '',
+      acessoPerfil: 'TECNICO_CAMPO',
+    };
     this.erroModal.set(''); this.aberto.set(true);
+  }
+
+  mudarModoAcesso(m: ModoAcesso) {
+    this.modoAcesso.set(m);
+    if (m === 'existente' && !this.f.user_id && this.usuariosDisponiveis().length) {
+      this.f.user_id = this.usuariosDisponiveis()[0].id;
+      this.aoSelecionarUsuario(this.f.user_id);
+    }
+    if (m === 'sem_login') {
+      this.f.user_id = '';
+    }
+  }
+
+  aoSelecionarUsuario(userId: string) {
+    const u = this.usuariosDisponiveis().find((x) => x.id === userId);
+    if (u?.nome) {
+      this.f.nome = u.nome;
+    }
   }
 
   salvar() {
     this.salvando.set(true); this.erroModal.set('');
     const id = this.editandoId();
-    const corpo = {
+    const corpo: any = {
       nome: this.f.nome,
-      user_id: this.f.user_id || null,
       funcao: this.f.funcao,
       horaInicioExpediente: Number(this.f.horaInicioExpediente),
     };
+
+    if (this.modoAcesso() === 'sem_login') {
+      corpo.user_id = null;
+    } else if (this.modoAcesso() === 'existente') {
+      corpo.user_id = this.f.user_id || null;
+    } else if (this.modoAcesso() === 'criar') {
+      corpo.criarUsuario = {
+        email: this.f.acessoEmail,
+        senha: this.f.acessoSenha,
+        perfil: this.f.acessoPerfil,
+      };
+    }
+
     const req = id ? this.api.update('colaboradores', id, corpo) : this.api.create('colaboradores', corpo);
     req.subscribe({
       next: () => { this.aberto.set(false); this.salvando.set(false); this.carregar(); },

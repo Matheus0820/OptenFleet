@@ -6,6 +6,7 @@ export class ColaboradorDto {
         this.temLogin = Boolean(this.user_id);
         this.nome = colaborador.nome ?? usuario?.nome ?? null;
         this.email = usuario?.email ?? null;
+        this.perfil = usuario?.perfil ?? null;
         this.funcao = colaborador.funcao;
         this.horaInicioExpediente = colaborador.horaInicioExpediente;
         this.horaFimExpediente = colaborador.horaFimExpediente;

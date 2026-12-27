@@ -5,6 +5,7 @@ import ColaboradorRepository from '../repositories/colaboradores.repository.js';
 import Empresa from '../models/empresas.model.js';
 import ConviteUsuario from '../models/convites.model.js';
 import SessaoService from './sessoes.service.js';
+import ColaboradorService from './colaboradores.service.js';
 import { registrarAceiteLegal } from './legal.service.js';
 import { UsuarioDto } from '../dtos/usuarios.dto.js';
 import { env } from '../config/env.js';
@@ -27,13 +28,21 @@ const normalizarPerfilEPermissoes = (dados, fallbackNivel = 'Colaborador') => {
 
 class UsuarioService {
     static async findAll(empresaId) {
-        return (await UsuarioRepository.findAll({ empresa: empresaId, escopo: 'EMPRESA' })).map((u) => new UsuarioDto(u));
+        const [usuarios, colaboradores] = await Promise.all([
+            UsuarioRepository.findAll({ empresa: empresaId, escopo: 'EMPRESA' }),
+            ColaboradorRepository.findAll({ empresa: empresaId, user_id: { $ne: null } }),
+        ]);
+        const colabPorUser = new Map(
+            colaboradores.map((c) => [String(c.user_id?._id ?? c.user_id), c]),
+        );
+        return usuarios.map((u) => new UsuarioDto(u, colabPorUser.get(u.id) ?? null));
     }
 
     static async findById(id, empresaId) {
         const usuario = await UsuarioRepository.findByIdInEmpresa(id, empresaId);
         if (!usuario) throw naoEncontrado('Usuário');
-        return new UsuarioDto(usuario);
+        const colab = await ColaboradorRepository.findByUserId(id, empresaId);
+        return new UsuarioDto(usuario, colab);
     }
 
     static async verificarCotaUsuarios(empresaId) {
@@ -46,12 +55,28 @@ class UsuarioService {
         }
     }
 
+    // Cria usuário podendo: (a) vincular a colaborador existente sem login (`colaboradorId`),
+    // (b) criar também o cadastro de colaborador (`criarColaborador`), ou (c) criar apenas acesso administrativo.
     static async create(dados, empresaId) {
         await this.verificarCotaUsuarios(empresaId);
+
+        let colaboradorExistente = null;
+        if (dados.colaboradorId) {
+            colaboradorExistente = await ColaboradorRepository.findByIdInEmpresa(dados.colaboradorId, empresaId);
+            if (!colaboradorExistente) throw httpError(404, 'Colaborador selecionado não encontrado nesta empresa.');
+            if (colaboradorExistente.user_id) throw httpError(409, 'Este colaborador já possui uma conta de acesso vinculada.');
+        }
+
+        let dadosColabCalculados = null;
+        if (!colaboradorExistente && dados.criarColaborador) {
+            dadosColabCalculados = ColaboradorService.calcularDados(dados.criarColaborador);
+        }
+
         const { perfil, nivelAcesso, permissoes } = normalizarPerfilEPermissoes(dados);
+        const nomeFinal = dados.nome?.trim() || colaboradorExistente?.nome;
 
         const novo = await UsuarioRepository.create({
-            nome: dados.nome,
+            nome: nomeFinal,
             email: dados.email,
             escopo: 'EMPRESA',
             empresa: empresaId,
@@ -61,7 +86,32 @@ class UsuarioService {
             ativo: true,
             senha: await hash(dados.senha),
         });
-        return new UsuarioDto(novo);
+
+        let colabVinculado = null;
+        try {
+            if (colaboradorExistente) {
+                colabVinculado = await ColaboradorRepository.updateInEmpresa(
+                    { user_id: novo._id, nome: nomeFinal },
+                    colaboradorExistente._id,
+                    empresaId,
+                );
+            } else if (dados.criarColaborador && dadosColabCalculados) {
+                colabVinculado = await ColaboradorRepository.create({
+                    empresa: empresaId,
+                    nome: nomeFinal,
+                    user_id: novo._id,
+                    funcao: dados.criarColaborador.funcao,
+                    horaInicioExpediente: Number(dados.criarColaborador.horaInicioExpediente),
+                    ...dadosColabCalculados,
+                });
+            }
+        } catch (err) {
+            // Rollback do usuário se a vinculação/criação de colaborador falhar.
+            await UsuarioRepository.delete(novo._id).catch(() => {});
+            throw err;
+        }
+
+        return new UsuarioDto(novo, colabVinculado);
     }
 
     static async atualizar(dados, id, empresaId, solicitante) {
@@ -108,8 +158,34 @@ class UsuarioService {
             await SessaoService.revogarTodasDoUsuario(id, 'USUARIO_DESATIVADO');
         }
 
+        let colab = await ColaboradorRepository.findByUserId(id, empresaId);
+        let colabAlvo = null;
+        let colabCalc = null;
+        if (!colab && dados.colaboradorId) {
+            colabAlvo = await ColaboradorRepository.findByIdInEmpresa(dados.colaboradorId, empresaId);
+            if (!colabAlvo) throw httpError(404, 'Colaborador selecionado não encontrado nesta empresa.');
+            if (colabAlvo.user_id) throw httpError(409, 'Este colaborador já possui acesso vinculado.');
+        } else if (!colab && dados.criarColaborador) {
+            colabCalc = ColaboradorService.calcularDados(dados.criarColaborador);
+        }
+
         const atualizado = await UsuarioRepository.update(update, id);
-        return new UsuarioDto(atualizado);
+
+        // Permite vincular/criar perfil de campo também ao editar um usuário sem colaborador associado.
+        if (colabAlvo) {
+            colab = await ColaboradorRepository.updateInEmpresa({ user_id: atualizado._id, nome: atualizado.nome }, colabAlvo._id, empresaId);
+        } else if (colabCalc) {
+            colab = await ColaboradorRepository.create({
+                empresa: empresaId,
+                nome: atualizado.nome,
+                user_id: atualizado._id,
+                funcao: dados.criarColaborador.funcao,
+                horaInicioExpediente: Number(dados.criarColaborador.horaInicioExpediente),
+                ...colabCalc,
+            });
+        }
+
+        return new UsuarioDto(atualizado, colab);
     }
 
     static put(dados, id, empresaId, solicitante) { return this.atualizar(dados, id, empresaId, solicitante); }

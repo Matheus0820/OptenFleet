@@ -2,7 +2,7 @@ import { resolverPermissoes } from '../config/permissoes.js';
 
 // Nunca expõe senha/hash.
 export class UsuarioDto {
-    constructor(usuario) {
+    constructor(usuario, colaborador = null) {
         this.id = usuario.id ?? String(usuario._id);
         this.nome = usuario.nome;
         this.email = usuario.email;
@@ -12,6 +12,12 @@ export class UsuarioDto {
         this.perfil = usuario.perfil ?? (usuario.escopo === 'OPTEN_ADMIN' ? 'OPTEN_ADMIN' : (usuario.nivelAcesso === 'Gestor' ? 'ADMIN_EMPRESA' : 'TECNICO_CAMPO'));
         this.permissoes = resolverPermissoes(usuario);
         this.ativo = usuario.ativo ?? true;
+        this.colaborador = colaborador ? {
+            id: String(colaborador._id ?? colaborador.id),
+            funcao: colaborador.funcao,
+            horaInicioExpediente: colaborador.horaInicioExpediente,
+            horaFimExpediente: colaborador.horaFimExpediente,
+        } : null;
         this.createdAt = usuario.createdAt;
     }
 }

@@ -35,6 +35,7 @@ export interface Usuario {
   perfil: string;
   permissoes: string[];
   ativo?: boolean;
+  colaborador?: { id: string; funcao: string; horaInicioExpediente: number; horaFimExpediente: number } | null;
   createdAt?: string;
 }
 
@@ -56,7 +57,7 @@ export interface Veiculo {
 }
 
 export interface Colaborador {
-  id: string; user_id: string | null; temLogin: boolean; nome: string | null; email: string | null; funcao: string;
+  id: string; user_id: string | null; temLogin: boolean; nome: string | null; email: string | null; perfil?: string | null; funcao: string;
   horaInicioExpediente: number; horaFimExpediente: number; horasTrabalhoPorDia: number; cargaSemanalHoras: number; ativo?: boolean;
 }
 

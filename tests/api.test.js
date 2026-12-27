@@ -83,6 +83,18 @@ test('validação: veículo, cliente, rota e usuário inválidos retornam 400 co
 
     const user = await chamar('/api/usuarios', { metodo: 'POST', auth: gestor, corpo: { nome: 'Ana', email: 'x', senha: 'abcdef' } });
     assert.equal(user.status, 400);
+
+    const userComColabInvalido = await chamar('/api/usuarios', {
+        metodo: 'POST', auth: gestor,
+        corpo: { nome: 'Ana', email: 'ana@opten.com', senha: 'senha123', criarColaborador: { funcao: 'Invalida', horaInicioExpediente: 25 } },
+    });
+    assert.equal(userComColabInvalido.status, 400);
+
+    const colabComUserInvalido = await chamar('/api/colaboradores', {
+        metodo: 'POST', auth: gestor,
+        corpo: { nome: 'Marcos', funcao: 'Técnico', horaInicioExpediente: 8, criarUsuario: { email: 'invalido', senha: 'abc' } },
+    });
+    assert.equal(colabComUserInvalido.status, 400);
 });
 
 test('onboarding exige aceite dos Termos de Uso e retorna documentos legais públicos', async () => {

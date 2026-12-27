@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
-import { ConviteUsuario, Usuario } from '../core/models';
+import { Colaborador, ConviteUsuario, Usuario } from '../core/models';
 import { Alerta, ConfirmModal, Modal } from '../shared/ui';
 
 const PERFIS = [
@@ -12,7 +12,9 @@ const PERFIS = [
   { id: 'FINANCEIRO_ESG', rotulo: 'Financeiro / ESG' },
   { id: 'TECNICO_CAMPO', rotulo: 'Técnico de Campo' },
 ];
+const FUNCOES = ['Ajudante', 'Técnico', 'Engenheiro', 'Estagiário'];
 
+type ModoCampo = 'nenhum' | 'existente' | 'criar';
 type PermItem = { id: string; modulo: string; titulo: string };
 
 const METADADOS_PERMISSOES: Record<string, { modulo: string; titulo: string }> = {
@@ -52,7 +54,7 @@ const agrupar = (lista: PermItem[]) => {
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-gray-800 dark:text-white">Usuários & Permissões</h2>
-        <p class="text-xs text-gray-400">Gerencie acessos, perfis, permissões granulares e convites da sua empresa.</p>
+        <p class="text-xs text-gray-400">Gerencie acessos, perfis, permissões granulares e vínculo com colaboradores de campo.</p>
       </div>
       @if (auth.temPermissao('usuarios:gerenciar')) {
         <div class="flex gap-2">
@@ -66,15 +68,24 @@ const agrupar = (lista: PermItem[]) => {
     <app-alerta [texto]="aviso()" tipo="aviso" />
 
     <div class="card mt-4 overflow-x-auto">
-      <table class="w-full min-w-[720px] text-left text-sm">
+      <table class="w-full min-w-[760px] text-left text-sm">
         <thead class="bg-gray-50 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:bg-gray-800">
-          <tr><th class="th">Usuário</th><th class="th">Perfil</th><th class="th">Permissões</th><th class="th">Status</th><th class="th text-center">Ações</th></tr>
+          <tr><th class="th">Usuário</th><th class="th">Perfil</th><th class="th">Campo</th><th class="th">Permissões</th><th class="th">Status</th><th class="th text-center">Ações</th></tr>
         </thead>
         <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
           @for (u of usuarios(); track u.id) {
             <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/50">
               <td class="px-6 py-4 font-bold dark:text-white">{{ u.nome }}<span class="block text-[11px] font-normal text-gray-400">{{ u.email }}</span></td>
               <td class="px-6 py-4"><span class="badge">{{ rotuloPerfil(u.perfil) }}</span></td>
+              <td class="px-6 py-4 text-xs">
+                @if (u.colaborador; as col) {
+                  <span class="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
+                    {{ col.funcao }} · {{ col.horaInicioExpediente }}h–{{ col.horaFimExpediente }}h
+                  </span>
+                } @else {
+                  <span class="text-gray-400">Apenas escritório</span>
+                }
+              </td>
               <td class="px-6 py-4 text-xs text-gray-500 dark:text-gray-400">{{ u.permissoes.length }} permissões</td>
               <td class="px-6 py-4">
                 <span class="rounded-full px-2.5 py-1 text-[10px] font-bold"
@@ -121,13 +132,69 @@ const agrupar = (lista: PermItem[]) => {
       </div>
     }
 
-    <!-- MODAL CRIAR / EDITAR USUÁRIO COM SELETOR DUPLO (OPÇÃO B) -->
+    <!-- MODAL CRIAR / EDITAR USUÁRIO COM VÍNCULO DE CAMPO + SELETOR DUPLO (OPÇÃO B) -->
     @if (aberto()) {
       <app-modal [titulo]="editandoId() ? 'Editar Usuário & Permissões' : 'Novo Usuário & Permissões'"
-                 subtitulo="Escolha um perfil base e personalize as permissões movendo entre as listas."
+                 subtitulo="Crie um acesso novo, puxe dados de um colaborador existente ou cadastre ambos juntos."
                  largura="largo"
                  (fechar)="aberto.set(false)">
         <form class="space-y-4" (ngSubmit)="salvar()">
+          <!-- Vínculo com Colaborador de Campo -->
+          @if (!editandoColaboradorExistente()) {
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
+              <p class="label mb-2">Vínculo com Equipe de Campo</p>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button type="button" (click)="mudarModoCampo('nenhum')"
+                        class="rounded-xl border px-3 py-2 text-xs font-bold transition-colors"
+                        [class]="modoCampo() === 'nenhum' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'">
+                  Apenas acesso (escritório)
+                </button>
+                <button type="button" (click)="mudarModoCampo('existente')"
+                        [disabled]="!colaboradoresSemLogin().length"
+                        class="rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-45"
+                        [class]="modoCampo() === 'existente' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'">
+                  Colaborador existente ({{ colaboradoresSemLogin().length }})
+                </button>
+                <button type="button" (click)="mudarModoCampo('criar')"
+                        class="rounded-xl border px-3 py-2 text-xs font-bold transition-colors"
+                        [class]="modoCampo() === 'criar' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'">
+                  + Cadastrar também em campo
+                </button>
+              </div>
+
+              @if (modoCampo() === 'existente') {
+                <div class="mt-3">
+                  <label class="label" for="colEx">Selecione o colaborador sem login (puxa o nome automaticamente)</label>
+                  <select id="colEx" class="input" name="colEx" [(ngModel)]="f.colaboradorId" (ngModelChange)="aoSelecionarColaborador($event)" required>
+                    <option value="">Escolha um colaborador…</option>
+                    @for (c of colaboradoresSemLogin(); track c.id) {
+                      <option [value]="c.id">{{ c.nome }} — {{ c.funcao }} ({{ c.horaInicioExpediente }}h–{{ c.horaFimExpediente }}h)</option>
+                    }
+                  </select>
+                </div>
+              }
+
+              @if (modoCampo() === 'criar') {
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="label" for="cfn">Função em campo</label>
+                    <select id="cfn" class="input" name="cfn" [(ngModel)]="f.funcaoCampo">
+                      @for (fn of funcoes; track fn) { <option [value]="fn">{{ fn }}</option> }
+                    </select>
+                  </div>
+                  <div>
+                    <label class="label" for="chi">Início do expediente (h)</label>
+                    <input id="chi" class="input" type="number" min="0" max="23" name="chi" [(ngModel)]="f.horaInicioCampo" required />
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="rounded-xl bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+              Vinculado à equipe de campo como <b>{{ editandoColaboradorExistente()!.funcao }}</b> ({{ editandoColaboradorExistente()!.horaInicioExpediente }}h–{{ editandoColaboradorExistente()!.horaFimExpediente }}h).
+            </p>
+          }
+
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div><label class="label" for="un">Nome</label><input id="un" class="input" name="un" [(ngModel)]="f.nome" required placeholder="Ex.: Fernanda Lima" /></div>
             <div><label class="label" for="ue">E-mail</label><input id="ue" class="input" type="email" name="ue" [(ngModel)]="f.email" required placeholder="fernanda@empresa.com.br" /></div>
@@ -181,7 +248,7 @@ const agrupar = (lista: PermItem[]) => {
                   <span class="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">Não selecionadas</span>
                   <span class="rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-extrabold text-gray-700 dark:bg-gray-700 dark:text-gray-200">{{ disponiveisFiltradas().length }}</span>
                 </div>
-                <div class="max-h-56 space-y-3 overflow-y-auto pr-1">
+                <div class="max-h-52 space-y-3 overflow-y-auto pr-1">
                   @for (grupo of gruposDisponiveis(); track grupo.modulo) {
                     <div>
                       <div class="mb-1.5 flex items-center justify-between px-1">
@@ -204,7 +271,7 @@ const agrupar = (lista: PermItem[]) => {
                       </div>
                     </div>
                   } @empty {
-                    <p class="py-10 text-center text-xs text-gray-400">Nenhuma permissão disponível.</p>
+                    <p class="py-8 text-center text-xs text-gray-400">Nenhuma permissão disponível.</p>
                   }
                 </div>
               </div>
@@ -215,7 +282,7 @@ const agrupar = (lista: PermItem[]) => {
                   <span class="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Selecionadas para o usuário</span>
                   <span class="rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-extrabold text-white">{{ selecionadasFiltradas().length }}</span>
                 </div>
-                <div class="max-h-56 space-y-3 overflow-y-auto pr-1">
+                <div class="max-h-52 space-y-3 overflow-y-auto pr-1">
                   @for (grupo of gruposSelecionadas(); track grupo.modulo) {
                     <div>
                       <div class="mb-1.5 flex items-center justify-between px-1">
@@ -238,7 +305,7 @@ const agrupar = (lista: PermItem[]) => {
                       </div>
                     </div>
                   } @empty {
-                    <p class="py-10 text-center text-xs text-gray-400">Nenhuma permissão selecionada.</p>
+                    <p class="py-8 text-center text-xs text-gray-400">Nenhuma permissão selecionada.</p>
                   }
                 </div>
               </div>
@@ -261,7 +328,7 @@ const agrupar = (lista: PermItem[]) => {
       </app-modal>
     }
 
-    <!-- MODAL CONVITE POR LINK (TAMBÉM COM SELETOR DUPLO OPÇÃO B) -->
+    <!-- MODAL CONVITE POR LINK -->
     @if (modalConvite()) {
       <app-modal titulo="Convidar Usuário por Link"
                  subtitulo="Defina o perfil e as permissões antes de gerar o link de convite (válido por 72h)."
@@ -288,7 +355,7 @@ const agrupar = (lista: PermItem[]) => {
 
             <div class="border-t border-gray-100 pt-3 dark:border-gray-800">
               <div class="mb-2.5 flex items-center justify-between gap-2">
-                <input type="search" class="input max-w-xs py-1.5 text-xs" name="buscaConv" [ngModel]="buscaPerm()" (ngModelChange)="buscaPerm.set($event)" placeholder="Filtrar permissões…" />
+                <input type="search" class="input max-w-xs py-1.5! text-xs" name="buscaConv" [ngModel]="buscaPerm()" (ngModelChange)="buscaPerm.set($event)" placeholder="Filtrar permissões…" />
                 <div class="flex gap-2">
                   <button type="button" (click)="selecionarTodas()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">Todas</button>
                   <button type="button" (click)="limparTodas()" class="rounded-lg border border-gray-200 px-2.5 py-1 text-[11px] font-bold text-gray-500">Limpar</button>
@@ -300,7 +367,7 @@ const agrupar = (lista: PermItem[]) => {
                     <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">Não selecionadas</span>
                     <span class="rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-bold dark:bg-gray-700">{{ disponiveisFiltradas().length }}</span>
                   </div>
-                  <div class="max-h-56 space-y-2.5 overflow-y-auto pr-1">
+                  <div class="max-h-52 space-y-2.5 overflow-y-auto pr-1">
                     @for (grupo of gruposDisponiveis(); track grupo.modulo) {
                       <div>
                         <div class="mb-1 flex justify-between px-1"><span class="text-[10px] font-bold uppercase text-gray-400">{{ grupo.modulo }}</span><button type="button" (click)="adicionarModulo(grupo.modulo)" class="text-[10px] font-bold text-emerald-600">+ Grupo</button></div>
@@ -323,7 +390,7 @@ const agrupar = (lista: PermItem[]) => {
                     <span class="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Selecionadas</span>
                     <span class="rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-bold text-white">{{ selecionadasFiltradas().length }}</span>
                   </div>
-                  <div class="max-h-56 space-y-2.5 overflow-y-auto pr-1">
+                  <div class="max-h-52 space-y-2.5 overflow-y-auto pr-1">
                     @for (grupo of gruposSelecionadas(); track grupo.modulo) {
                       <div>
                         <div class="mb-1 flex justify-between px-1"><span class="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">{{ grupo.modulo }}</span><button type="button" (click)="removerModulo(grupo.modulo)" class="text-[10px] font-bold text-red-500">Remover</button></div>
@@ -366,19 +433,24 @@ export class Usuarios {
   private api = inject(Api);
   auth = inject(Auth);
   perfis = PERFIS;
+  funcoes = FUNCOES;
   usuarios = signal<Usuario[]>([]);
+  colaboradores = signal<Colaborador[]>([]);
   convites = signal<ConviteUsuario[]>([]);
   catalogo = signal<string[]>([]);
   mapaPerfis = signal<Record<string, string[]>>({});
   erro = signal(''); aviso = signal(''); erroModal = signal('');
   aberto = signal(false); modalConvite = signal(false); salvando = signal(false);
   editandoId = signal<string | null>(null);
+  editandoColaboradorExistente = signal<Usuario['colaborador']>(null);
   alvoRemocao = signal<Usuario | null>(null); removendo = signal(false);
   linkGerado = signal('');
 
-  // Estado reativo do Seletor Duplo (Opção B)
+  modoCampo = signal<ModoCampo>('criar');
   permissoesSel = signal<string[]>([]);
   buscaPerm = signal('');
+
+  colaboradoresSemLogin = computed(() => this.colaboradores().filter((c) => !c.temLogin));
 
   catalogoItens = computed<PermItem[]>(() =>
     this.catalogo().map((id) => ({
@@ -407,7 +479,7 @@ export class Usuarios {
   gruposDisponiveis = computed(() => agrupar(this.disponiveisFiltradas()));
   gruposSelecionadas = computed(() => agrupar(this.selecionadasFiltradas()));
 
-  f: any = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', ativo: true };
+  f: any = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', ativo: true, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
   fc = { nome: '', email: '', perfil: 'TECNICO_CAMPO' };
 
   constructor() {
@@ -423,26 +495,51 @@ export class Usuarios {
   carregar() {
     this.api.list<Usuario>('usuarios').subscribe({ next: (r) => this.usuarios.set(r), error: (e) => this.erro.set(mensagemErro(e)) });
     this.api.list<ConviteUsuario>('usuarios/convites').subscribe({ next: (r) => this.convites.set(r), error: () => {} });
+    if (this.auth.temPermissao('colaboradores:ver')) {
+      this.api.list<Colaborador>('colaboradores').subscribe({ next: (r) => this.colaboradores.set(r), error: () => {} });
+    }
   }
 
   abrirNovo() {
     this.editandoId.set(null);
+    this.editandoColaboradorExistente.set(null);
     this.buscaPerm.set('');
-    this.f = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', ativo: true };
+    this.modoCampo.set('criar'); // Perfil inicial é Técnico de Campo -> sugere já cadastrar em campo!
+    this.f = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', ativo: true, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
     this.permissoesSel.set([...(this.mapaPerfis()['TECNICO_CAMPO'] ?? [])]);
     this.erroModal.set(''); this.aberto.set(true);
   }
 
   editar(u: Usuario) {
     this.editandoId.set(u.id);
+    this.editandoColaboradorExistente.set(u.colaborador ?? null);
     this.buscaPerm.set('');
-    this.f = { nome: u.nome, email: u.email, perfil: u.perfil, senha: '', ativo: u.ativo !== false };
+    this.modoCampo.set('nenhum');
+    this.f = { nome: u.nome, email: u.email, perfil: u.perfil, senha: '', ativo: u.ativo !== false, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
     this.permissoesSel.set([...(u.permissoes ?? [])]);
     this.erroModal.set(''); this.aberto.set(true);
   }
 
+  mudarModoCampo(m: ModoCampo) {
+    this.modoCampo.set(m);
+    if (m === 'existente' && !this.f.colaboradorId && this.colaboradoresSemLogin().length) {
+      this.f.colaboradorId = this.colaboradoresSemLogin()[0].id;
+      this.aoSelecionarColaborador(this.f.colaboradorId);
+    }
+  }
+
+  aoSelecionarColaborador(colabId: string) {
+    const colab = this.colaboradoresSemLogin().find((c) => c.id === colabId);
+    if (colab?.nome) {
+      this.f.nome = colab.nome;
+    }
+  }
+
   aoMudarPerfil(perfil: string) {
     this.permissoesSel.set([...(this.mapaPerfis()[perfil] ?? [])]);
+    if (!this.editandoId() && this.modoCampo() !== 'existente') {
+      this.modoCampo.set(perfil === 'TECNICO_CAMPO' ? 'criar' : 'nenhum');
+    }
   }
 
   adicionarPermissao(id: string) {
@@ -472,6 +569,14 @@ export class Usuarios {
     const corpo: any = { nome: this.f.nome, email: this.f.email, perfil: this.f.perfil, permissoes: this.permissoesSel() };
     if (this.f.senha) corpo.senha = this.f.senha;
     if (id) corpo.ativo = this.f.ativo;
+
+    if (!this.editandoColaboradorExistente()) {
+      if (this.modoCampo() === 'existente' && this.f.colaboradorId) {
+        corpo.colaboradorId = this.f.colaboradorId;
+      } else if (this.modoCampo() === 'criar') {
+        corpo.criarColaborador = { funcao: this.f.funcaoCampo, horaInicioExpediente: Number(this.f.horaInicioCampo) };
+      }
+    }
 
     const req = id ? this.api.update('usuarios', id, corpo) : this.api.create('usuarios', corpo);
     req.subscribe({

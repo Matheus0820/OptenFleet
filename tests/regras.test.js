@@ -32,15 +32,20 @@ test('colaborador: jornada por função e fim do expediente', () => {
 });
 
 test('dtos: nunca expõem senha; colaborador traz nome do usuário populado e carga semanal', () => {
-    const u = new UsuarioDto({ id: '1', nome: 'A', email: 'a@a.com', nivelAcesso: 'Gestor', senha: 'hash' });
+    const u = new UsuarioDto(
+        { id: '1', nome: 'A', email: 'a@a.com', nivelAcesso: 'Gestor', senha: 'hash' },
+        { _id: 'c1', funcao: 'Técnico', horaInicioExpediente: 8, horaFimExpediente: 16 },
+    );
     assert.equal('senha' in u, false);
+    assert.deepEqual(u.colaborador, { id: 'c1', funcao: 'Técnico', horaInicioExpediente: 8, horaFimExpediente: 16 });
 
     const c = new ColaboradorDto({
-        id: 'c1', user_id: { _id: 'u1', nome: 'Carlos', email: 'c@c.com' },
+        id: 'c1', user_id: { _id: 'u1', nome: 'Carlos', email: 'c@c.com', perfil: 'TECNICO_CAMPO' },
         funcao: 'Técnico', horaInicioExpediente: 8, horaFimExpediente: 16, horasTrabalhoPorDia: 8,
     });
     assert.equal(c.nome, 'Carlos');
     assert.equal(c.user_id, 'u1');
+    assert.equal(c.perfil, 'TECNICO_CAMPO');
     assert.equal(c.temLogin, true);
     assert.equal(c.cargaSemanalHoras, 40);
 
