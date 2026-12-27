@@ -62,20 +62,182 @@ export interface ConviteUsuario {
   linkConvite?: string;
 }
 
+export type Propulsao = 'ELETRICO' | 'HIBRIDO' | 'FLEX' | 'GASOLINA' | 'DIESEL' | 'COMBUSTAO';
+export type VeiculoPrioritario = 'INDIFERENTE' | 'CARGA' | 'PESSOAS' | 'ELETRICO';
+export type IconeServico = 'wrench' | 'sun' | 'bolt' | 'clipboard' | 'truck' | 'shield';
+export type TipoAusencia = 'FERIAS' | 'ATESTADO' | 'FOLGA' | 'TREINAMENTO';
+export type SemaforoOcupacao = 'OCIOSO' | 'SAUDAVEL' | 'ATENCAO' | 'HORA_EXTRA';
+
+export interface EmissoesVeiculo {
+  co2GPorKm: number;
+  noxGPorKm: number;
+  coGPorKm: number;
+  mpGPorKm: number;
+}
+
 export interface Veiculo {
-  id: string; marca: string; modelo: string; categoria: 'Insumos' | 'Pessoas'; anoFabricacao: number;
-  placa: string; capacidadeCarga: number; capacidadeMaximaTanque: number; quilometroPorLitro: number;
-  autonomiaKm: number; emissaoCo2KgPorKm: number;
+  id: string;
+  catalogoId?: string | null;
+  marca: string;
+  modelo: string;
+  versao?: string;
+  propulsao?: Propulsao;
+  categoria: 'Insumos' | 'Pessoas';
+  anoFabricacao: number;
+  placa: string;
+  capacidadeCarga: number;
+  capacidadeCargaKg?: number;
+  capacidadePessoas?: number;
+  capacidadeMaximaTanque: number;
+  quilometroPorLitro: number;
+  capacidadeBateriaKwh?: number | null;
+  consumoKwhPorKm?: number | null;
+  autonomiaBaseKm?: number | null;
+  alturaMetros?: number;
+  autonomiaKm: number;
+  emissaoCo2KgPorKm: number;
+  emissoes?: EmissoesVeiculo;
+}
+
+export interface CatalogoModeloGrupo {
+  chave: string;
+  marca: string;
+  modelo: string;
+  versao: string;
+  rotulo: string;
+  propulsao: Propulsao;
+  categoriaSugerida: 'Insumos' | 'Pessoas';
+  anos: { id: string; ano: number; autonomiaBaseKm: number; co2GPorKm: number }[];
+}
+
+export interface CatalogoVeiculoSpec {
+  id: string;
+  marca: string;
+  modelo: string;
+  versao: string;
+  ano: number;
+  propulsao: Propulsao;
+  categoriaSugerida: 'Insumos' | 'Pessoas';
+  capacidadeCargaUnidades: number;
+  capacidadeCargaKg: number;
+  capacidadePessoas: number;
+  capacidadeTanqueL: number | null;
+  capacidadeBateriaKwh: number | null;
+  consumoKmPorL: number | null;
+  consumoKwhPorKm: number | null;
+  autonomiaBaseKm: number;
+  alturaMetros: number;
+  emissoes: EmissoesVeiculo;
+  fonte: string;
+}
+
+export interface TipoServico {
+  id: string;
+  nome: string;
+  descricao: string;
+  cor: string;
+  icone: IconeServico;
+  duracaoPadraoMin: number;
+  demandaCargaPadrao: number;
+  veiculoPrioritario: VeiculoPrioritario;
+  equipeMinima: {
+    quantidade: number;
+    funcoesObrigatorias: string[];
+    habilidadesObrigatorias: string[];
+  };
+  ativo: boolean;
+}
+
+export interface AusenciaColaborador {
+  id: string;
+  tipo: TipoAusencia;
+  dataInicio: string;
+  dataFim: string;
+  motivo: string;
 }
 
 export interface Colaborador {
-  id: string; user_id: string | null; temLogin: boolean; nome: string | null; email: string | null; perfil?: string | null; funcao: string;
-  horaInicioExpediente: number; horaFimExpediente: number; horasTrabalhoPorDia: number; cargaSemanalHoras: number; ativo?: boolean;
+  id: string;
+  user_id: string | null;
+  temLogin: boolean;
+  nome: string | null;
+  email: string | null;
+  perfil?: string | null;
+  funcao: string;
+  horaInicioExpediente: number;
+  horaFimExpediente: number;
+  horasTrabalhoPorDia: number;
+  cargaSemanalHoras: number;
+  habilidades?: string[];
+  podeDirigir?: boolean;
+  categoriaCnh?: string;
+  custoHora?: number;
+  metaUtilizacaoPct?: number;
+  ausencias?: AusenciaColaborador[];
+  ativo?: boolean;
+}
+
+export interface RegistroJornadaItem {
+  id: string;
+  data: string;
+  minutosRotaPrevisto: number;
+  minutosMargemPrevisto: number;
+  minutosDebitados: number;
+  minutosRealizados: number | null;
+  status: 'PLANEJADO' | 'CONCLUIDO' | 'ESTORNADO';
+  origem: 'ROTA' | 'MANUAL' | 'REALOCACAO';
+  observacao: string;
+}
+
+export interface ResumoJornadaColaborador {
+  colaboradorId: string;
+  nome: string;
+  funcao: string;
+  podeDirigir: boolean;
+  categoriaCnh: string;
+  habilidades: string[];
+  custoHora: number;
+  metaUtilizacaoPct: number;
+  diasUteisMes: number;
+  diasAusente: number;
+  horasContratadasMes: number;
+  horasPrevistas: number;
+  horasMargem: number;
+  horasAlocadas: number;
+  horasRealizadas: number;
+  saldoDisponivel: number;
+  taxaOcupacaoPct: number;
+  semaforo: SemaforoOcupacao;
+  registros: RegistroJornadaItem[];
+}
+
+export interface ResumoJornadaMensal {
+  periodo: string;
+  diasUteisMes: number;
+  totais: {
+    horasContratadasMes: number;
+    horasAlocadas: number;
+    horasRealizadas: number;
+    ocupacaoMediaPct: number;
+  };
+  colaboradores: ResumoJornadaColaborador[];
 }
 
 export interface Cliente {
-  id: string; nome: string; tipoServico: 'Instalação' | 'Manutenção'; urlMaps: string;
-  latitude: number; longitude: number; demanda: number; tempoServicoMin: number; prazoDias?: number | null; janelaInicio: number; janelaFim: number;
+  id: string;
+  nome: string;
+  tipoServicoId?: string | null;
+  tipoServico: string;
+  corServico?: string | null;
+  veiculoPrioritario?: VeiculoPrioritario;
+  urlMaps: string;
+  latitude: number;
+  longitude: number;
+  demanda: number;
+  tempoServicoMin: number;
+  prazoDias?: number | null;
+  janelaInicio: number;
+  janelaFim: number;
 }
 
 export interface Parada { cliente: string; nome: string; tipoServico: string; chegada: string; saida: string; urlMaps: string; }

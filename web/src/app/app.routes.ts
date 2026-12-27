@@ -17,6 +17,7 @@ export const routes: Routes = [
       { path: 'veiculos', canActivate: [permissaoGuard('frota:ver')], loadComponent: () => import('./pages/veiculos').then((m) => m.Veiculos) },
       { path: 'colaboradores', canActivate: [permissaoGuard('colaboradores:ver')], loadComponent: () => import('./pages/colaboradores').then((m) => m.Colaboradores) },
       { path: 'clientes', canActivate: [permissaoGuard('clientes:ver')], loadComponent: () => import('./pages/clientes').then((m) => m.Clientes) },
+      { path: 'servicos', canActivate: [permissaoGuard('clientes:ver')], loadComponent: () => import('./pages/servicos').then((m) => m.Servicos) },
       { path: 'rotas', canActivate: [permissaoGuard('rotas:ver')], loadComponent: () => import('./pages/rotas').then((m) => m.Rotas) },
       { path: 'relatorios', canActivate: [permissaoGuard('relatorios:ver')], loadComponent: () => import('./pages/relatorios').then((m) => m.Relatorios) },
       { path: 'usuarios', canActivate: [permissaoGuard('usuarios:ver')], loadComponent: () => import('./pages/usuarios').then((m) => m.Usuarios) },

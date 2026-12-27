@@ -37,7 +37,7 @@ const chamar = (caminho, { metodo = 'GET', corpo, auth, headers = {} } = {}) =>
     });
 
 test('rotas protegidas exigem token (incluindo POST /api/usuarios agora fechado e /api/admin)', async () => {
-    for (const c of ['/api/clientes', '/api/frota', '/api/rotas', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/relatorios/historico']) {
+    for (const c of ['/api/clientes', '/api/servicos', '/api/frota', '/api/frota/catalogo/modelos', '/api/colaboradores/jornada/resumo', '/api/rotas', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/relatorios/historico']) {
         assert.equal((await chamar(c)).status, 401, c);
     }
     assert.equal((await chamar('/api/usuarios', { metodo: 'POST', corpo: { nome: 'X', email: 'x@x.com', senha: 'senha123' } })).status, 401);
@@ -59,6 +59,8 @@ test('RBAC: Colaborador/Técnico não escreve em clientes/frota/rotas nem lê fr
     assert.equal((await chamar('/api/relatorios/planilha', { metodo: 'POST', auth: colab, corpo: { tipo: 'COMPLETO' } })).status, 403);
     assert.equal((await chamar('/api/empresa/logo/dashboard', { metodo: 'POST', auth: colab })).status, 403);
     assert.equal((await chamar('/api/usuarios', { auth: colab })).status, 403);
+    assert.equal((await chamar('/api/servicos', { metodo: 'POST', auth: colab, corpo: { nome: 'Teste' } })).status, 403);
+    assert.equal((await chamar('/api/frota/catalogo/modelos', { auth: colab })).status, 403);
 });
 
 test('Fase 2 validação pública: /api/validar/:codigo é pública e rejeita código malformado com 404', async () => {
@@ -107,6 +109,21 @@ test('validação: veículo, cliente, rota e usuário inválidos retornam 400 co
         corpo: { nome: 'Marcos', funcao: 'Técnico', horaInicioExpediente: 8, criarUsuario: { email: 'invalido', senha: 'abc' } },
     });
     assert.equal(colabComUserInvalido.status, 400);
+
+    // Fase 3: EV sem autonomiaBaseKm é rejeitado; TipoServico com cor/prioridade inválidos é rejeitado
+    const evSemAutonomia = await chamar('/api/frota', {
+        metodo: 'POST', auth: gestor,
+        corpo: { marca: 'BYD', modelo: 'Dolphin', propulsao: 'ELETRICO', categoria: 'Pessoas', anoFabricacao: 2025, placa: 'ELV1B23', capacidadeCarga: 5 },
+    });
+    assert.equal(evSemAutonomia.status, 400);
+    const errosEv = (await evSemAutonomia.json()).erros.map((e) => e.path);
+    assert.ok(errosEv.includes('autonomiaBaseKm'));
+
+    const servInvalido = await chamar('/api/servicos', {
+        metodo: 'POST', auth: gestor,
+        corpo: { nome: 'X', cor: 'verde', veiculoPrioritario: 'AVIAO' },
+    });
+    assert.equal(servInvalido.status, 400);
 });
 
 test('onboarding exige aceite dos Termos de Uso e retorna documentos legais públicos', async () => {

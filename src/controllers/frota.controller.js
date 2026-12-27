@@ -1,6 +1,19 @@
 import FrotaService from '../services/frota.service.js';
+import CatalogoVeiculoService from '../services/catalogo-veiculo.service.js';
 
 class FrotaController {
+    static async buscarCatalogoModelos(req, res, next) {
+        try {
+            res.status(200).json(await CatalogoVeiculoService.buscarModelos({
+                q: req.query.q,
+                propulsao: req.query.propulsao,
+                limite: req.query.limite,
+            }));
+        } catch (e) { next(e); }
+    }
+    static async obterCatalogoPorId(req, res, next) {
+        try { res.status(200).json(await CatalogoVeiculoService.obterPorId(req.params.catalogoId)); } catch (e) { next(e); }
+    }
     static async findAll(req, res, next) {
         try { res.status(200).json(await FrotaService.findAll(req.empresaId)); } catch (e) { next(e); }
     }

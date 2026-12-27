@@ -14,6 +14,9 @@ import {
     verificarAssinaturaRelatorio,
 } from '../src/services/assinatura.service.js';
 import { montarBufferPlanilha } from '../src/services/planilha-relatorio.service.js';
+import { FrotaDto } from '../src/dtos/frota.dto.js';
+import { classificarSemaforoOcupacao } from '../src/services/jornada.service.js';
+import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -132,4 +135,44 @@ test('Fase 2 planilha Excel (.xlsx): gera workbook válido com abas de resumo, e
     // Assinatura ZIP/OOXML ("PK\x03\x04")
     assert.equal(buf[0], 0x50);
     assert.equal(buf[1], 0x4b);
+});
+
+test('Fase 3 FrotaDto: veículo elétrico tem emissão zero e usa autonomiaBaseKm; combustão preserva multigás', () => {
+    const ev = new FrotaDto({
+        id: 'ev1', marca: 'Renault', modelo: 'Kangoo E-Tech', propulsao: 'ELETRICO',
+        categoria: 'Insumos', anoFabricacao: 2025, placa: 'ELV1A23', capacidadeCarga: 8,
+        capacidadeBateriaKwh: 45, consumoKwhPorKm: 0.214, autonomiaBaseKm: 210, alturaMetros: 1.86,
+        emissoes: { co2GPorKm: 120, noxGPorKm: 0.5, coGPorKm: 0.5, mpGPorKm: 0.01 },
+    });
+    assert.equal(ev.emissaoCo2KgPorKm, 0);
+    assert.deepEqual(ev.emissoes, { co2GPorKm: 0, noxGPorKm: 0, coGPorKm: 0, mpGPorKm: 0 });
+    assert.equal(ev.autonomiaKm, 210);
+    assert.equal(ev.alturaMetros, 1.86);
+
+    const diesel = new FrotaDto({
+        id: 'd1', marca: 'Toyota', modelo: 'Hilux', propulsao: 'DIESEL',
+        categoria: 'Insumos', anoFabricacao: 2024, placa: 'OPT2A25', capacidadeCarga: 12,
+        capacidadeMaximaTanque: 80, quilometroPorLitro: 10, alturaMetros: 1.82,
+        emissoes: { co2GPorKm: 238, noxGPorKm: 0.08, coGPorKm: 0.22, mpGPorKm: 0.005 },
+    });
+    assert.equal(diesel.emissaoCo2KgPorKm, 0.238);
+    assert.equal(diesel.autonomiaKm, 800);
+    assert.equal(diesel.emissoes.noxGPorKm, 0.08);
+});
+
+test('Fase 3 Catálogo PBEV & Semáforo de Ocupação: integridade da base e classificação de faixas', () => {
+    const catalogo = lerCatalogoBaseArquivo();
+    assert.ok(Array.isArray(catalogo) && catalogo.length >= 40);
+    const eletricos = catalogo.filter((v) => v.propulsao === 'ELETRICO');
+    assert.ok(eletricos.length >= 10);
+    for (const ev of eletricos) {
+        assert.equal(ev.emissoes.co2GPorKm, 0, ev.modelo);
+        assert.ok(ev.autonomiaBaseKm >= 100, ev.modelo);
+    }
+
+    assert.equal(classificarSemaforoOcupacao(30), 'OCIOSO');
+    assert.equal(classificarSemaforoOcupacao(50), 'SAUDAVEL');
+    assert.equal(classificarSemaforoOcupacao(85), 'SAUDAVEL');
+    assert.equal(classificarSemaforoOcupacao(92), 'ATENCAO');
+    assert.equal(classificarSemaforoOcupacao(105), 'HORA_EXTRA');
 });

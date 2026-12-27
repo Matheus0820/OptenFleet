@@ -1,16 +1,17 @@
 import mongoose from 'mongoose';
 
 export const TIPOS_SERVICO = ['Instalação', 'Manutenção'];
-// Tempo médio de atendimento por tipo de serviço (minutos), usado quando o gestor não informa.
+// Tempo médio de atendimento padrão (minutos), usado como fallback quando nenhum TipoServico customizado é encontrado.
 export const TEMPO_SERVICO_PADRAO_MIN = { 'Instalação': 120, 'Manutenção': 60 };
 
 const clienteSchema = new mongoose.Schema({
     empresa: { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', required: true, index: true },
     nome: { type: String, required: [true, 'O nome é obrigatório.'], trim: true },
+    tipoServicoId: { type: mongoose.Schema.Types.ObjectId, ref: 'TipoServico', default: null },
     tipoServico: {
         type: String,
         required: [true, 'O tipo de serviço é obrigatório.'],
-        enum: { values: TIPOS_SERVICO, message: 'O tipo de serviço deve ser: Instalação ou Manutenção.' },
+        trim: true,
     },
     urlMaps: { type: String, required: [true, 'A URL do Google Maps é obrigatória.'], trim: true },
     // Coordenadas extraídas da urlMaps (ou informadas) — necessárias para roteirizar.

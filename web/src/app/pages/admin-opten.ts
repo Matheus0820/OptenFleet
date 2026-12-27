@@ -35,6 +35,9 @@ const ROTULOS_ACOES: Record<string, string> = {
   CONVIDAR_USUARIO: 'Convite de usuário enviado',
   GERAR_ROTA: 'Rota otimizada gerada',
   REMOVER_ROTA: 'Rota removida',
+  CRIAR_TIPO_SERVICO: 'Tipo de serviço criado',
+  ATUALIZAR_TIPO_SERVICO: 'Tipo de serviço atualizado',
+  REMOVER_TIPO_SERVICO: 'Tipo de serviço removido',
 };
 
 const ROTULOS_RECURSOS: Record<string, string> = {
@@ -46,6 +49,7 @@ const ROTULOS_RECURSOS: Record<string, string> = {
   ConviteUsuario: 'Convite de Usuário',
   RelatorioAssinado: 'Relatório Assinado',
   Rota: 'Rota',
+  TipoServico: 'Tipo de Serviço',
 };
 
 const ROTULOS_ESCOPOS: Record<string, string> = {

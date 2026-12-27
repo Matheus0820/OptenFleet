@@ -3,8 +3,22 @@ import Empresa from '../models/empresas.model.js';
 import { FrotaDto } from '../dtos/frota.dto.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
-const CAMPOS = ['marca', 'modelo', 'categoria', 'anoFabricacao', 'placa', 'capacidadeCarga', 'capacidadeMaximaTanque', 'quilometroPorLitro'];
-const apenasCampos = (dados) => Object.fromEntries(CAMPOS.filter((c) => dados[c] !== undefined).map((c) => [c, dados[c]]));
+const CAMPOS = [
+    'catalogoId', 'marca', 'modelo', 'versao', 'propulsao', 'categoria',
+    'anoFabricacao', 'placa', 'capacidadeCarga', 'capacidadeCargaKg', 'capacidadePessoas',
+    'capacidadeMaximaTanque', 'quilometroPorLitro', 'capacidadeBateriaKwh',
+    'consumoKwhPorKm', 'autonomiaBaseKm', 'alturaMetros', 'emissoes',
+];
+
+const normalizarDados = (dados) => {
+    const filtrado = Object.fromEntries(CAMPOS.filter((c) => dados[c] !== undefined).map((c) => [c, dados[c]]));
+    if (filtrado.propulsao === 'ELETRICO') {
+        filtrado.capacidadeMaximaTanque = 0;
+        filtrado.quilometroPorLitro = 0;
+        filtrado.emissoes = { co2GPorKm: 0, noxGPorKm: 0, coGPorKm: 0, mpGPorKm: 0 };
+    }
+    return filtrado;
+};
 
 class FrotaService {
     static async findAll(empresaId) {
@@ -26,12 +40,12 @@ class FrotaService {
                 throw httpError(403, `Limite de veículos do plano ${empresa.plano} atingido (${limite}). Faça upgrade ou solicite expansão no suporte.`);
             }
         }
-        return new FrotaDto(await FrotaRepository.create({ ...apenasCampos(dados), empresa: empresaId }));
+        return new FrotaDto(await FrotaRepository.create({ ...normalizarDados(dados), empresa: empresaId }));
     }
 
     static async atualizar(dados, id, empresaId) {
         if (!(await FrotaRepository.findByIdInEmpresa(id, empresaId))) throw naoEncontrado('Veículo');
-        return new FrotaDto(await FrotaRepository.updateInEmpresa(apenasCampos(dados), id, empresaId));
+        return new FrotaDto(await FrotaRepository.updateInEmpresa(normalizarDados(dados), id, empresaId));
     }
 
     static put(dados, id, empresaId) { return this.atualizar(dados, id, empresaId); }

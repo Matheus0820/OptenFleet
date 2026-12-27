@@ -10,6 +10,9 @@ const router = Router();
 
 router.use(authenticator, tenantGuard());
 
+router.get('/catalogo/modelos', requirePermission('frota:ver'), FrotaController.buscarCatalogoModelos);
+router.get('/catalogo/:catalogoId', requirePermission('frota:ver'), FrotaController.obterCatalogoPorId);
+
 router.get('/', requirePermission('frota:ver'), FrotaController.findAll);
 router.post('/', requirePermission('frota:gerenciar'), validatorFrota, verificarErros, FrotaController.create);
 router.get('/:id', requirePermission('frota:ver'), FrotaController.findById);

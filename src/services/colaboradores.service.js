@@ -90,6 +90,12 @@ class ColaboradorService {
 
         if (!nome) throw httpError(400, 'Informe o nome do colaborador ou selecione um usuário.');
 
+        const habilidades = Array.isArray(dados.habilidades)
+            ? [...new Set(dados.habilidades.map((h) => String(h).trim()).filter(Boolean))]
+            : [];
+        const podeDirigir = Boolean(dados.podeDirigir);
+        const categoriaCnh = podeDirigir ? String(dados.categoriaCnh ?? 'B') : '';
+
         try {
             const novo = await ColaboradorRepository.create({
                 empresa: empresaId,
@@ -97,6 +103,11 @@ class ColaboradorService {
                 user_id: userId,
                 funcao: dados.funcao,
                 horaInicioExpediente: dados.horaInicioExpediente,
+                habilidades,
+                podeDirigir,
+                categoriaCnh,
+                custoHora: Number(dados.custoHora ?? 0),
+                metaUtilizacaoPct: Number(dados.metaUtilizacaoPct ?? 80),
                 ...calculado,
             });
             return new ColaboradorDto(novo);
@@ -118,6 +129,18 @@ class ColaboradorService {
         const nomeFinal = dados.nome !== undefined && dados.nome.trim() ? dados.nome.trim() : salvo.nome;
         update.nome = nomeFinal;
         if (dados.ativo !== undefined) update.ativo = Boolean(dados.ativo);
+        if (Array.isArray(dados.habilidades)) {
+            update.habilidades = [...new Set(dados.habilidades.map((h) => String(h).trim()).filter(Boolean))];
+        }
+        if (dados.podeDirigir !== undefined) {
+            update.podeDirigir = Boolean(dados.podeDirigir);
+            if (!update.podeDirigir) update.categoriaCnh = '';
+        }
+        if (dados.categoriaCnh !== undefined && (update.podeDirigir ?? salvo.podeDirigir)) {
+            update.categoriaCnh = String(dados.categoriaCnh);
+        }
+        if (dados.custoHora !== undefined) update.custoHora = Number(dados.custoHora);
+        if (dados.metaUtilizacaoPct !== undefined) update.metaUtilizacaoPct = Number(dados.metaUtilizacaoPct);
 
         let usuarioCriado = null;
         if (dados.criarUsuario) {
