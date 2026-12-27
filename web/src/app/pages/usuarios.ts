@@ -156,7 +156,7 @@ const agrupar = (lista: PermItem[]) => {
               <div class="relative flex-1 sm:max-w-sm">
                 <svg class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
                 <input type="search"
-                       class="input py-2 pl-9 text-xs"
+                       class="input py-2! pl-9! text-xs"
                        name="buscaPerm"
                        [ngModel]="buscaPerm()"
                        (ngModelChange)="buscaPerm.set($event)"
@@ -181,7 +181,7 @@ const agrupar = (lista: PermItem[]) => {
                   <span class="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">Não selecionadas</span>
                   <span class="rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-extrabold text-gray-700 dark:bg-gray-700 dark:text-gray-200">{{ disponiveisFiltradas().length }}</span>
                 </div>
-                <div class="max-h-72 space-y-3 overflow-y-auto pr-1">
+                <div class="max-h-56 space-y-3 overflow-y-auto pr-1">
                   @for (grupo of gruposDisponiveis(); track grupo.modulo) {
                     <div>
                       <div class="mb-1.5 flex items-center justify-between px-1">
@@ -215,7 +215,7 @@ const agrupar = (lista: PermItem[]) => {
                   <span class="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Selecionadas para o usuário</span>
                   <span class="rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-extrabold text-white">{{ selecionadasFiltradas().length }}</span>
                 </div>
-                <div class="max-h-72 space-y-3 overflow-y-auto pr-1">
+                <div class="max-h-56 space-y-3 overflow-y-auto pr-1">
                   @for (grupo of gruposSelecionadas(); track grupo.modulo) {
                     <div>
                       <div class="mb-1.5 flex items-center justify-between px-1">
