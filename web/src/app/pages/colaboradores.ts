@@ -91,13 +91,81 @@ type ModoAcesso = 'sem_login' | 'existente' | 'criar';
 
               @if (modoAcesso() === 'existente') {
                 <div class="mt-3">
-                  <label class="label" for="usr">Selecione o usuário (puxa o nome automaticamente)</label>
-                  <select id="usr" class="input" name="usr" [(ngModel)]="f.user_id" (ngModelChange)="aoSelecionarUsuario($event)" required>
-                    <option value="">Escolha um usuário…</option>
-                    @for (u of usuariosDisponiveis(); track u.id) {
-                      <option [value]="u.id">{{ u.nome }} — {{ u.email }} ({{ u.perfil }})</option>
-                    }
-                  </select>
+                  <label class="label" for="usrBusca">Pesquisar usuário sem vínculo (puxa o nome automaticamente)</label>
+                  @if (usuarioSelecionado(); as sel) {
+                    <div class="flex items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 dark:border-emerald-800 dark:bg-emerald-950/40">
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-xs font-black text-white">
+                          {{ (sel.nome || '?').charAt(0).toUpperCase() }}
+                        </div>
+                        <div class="min-w-0">
+                          <p class="truncate text-xs font-bold text-gray-800 dark:text-white">{{ sel.nome }}</p>
+                          <p class="truncate text-[11px] text-emerald-700 dark:text-emerald-300">{{ sel.email }} · {{ rotuloPerfil(sel.perfil) }}</p>
+                        </div>
+                      </div>
+                      <button type="button"
+                              (click)="limparUsuarioSelecionado()"
+                              class="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-600 transition-colors hover:border-red-300 hover:text-red-500 dark:border-emerald-800 dark:bg-gray-900 dark:text-gray-300">
+                        Trocar
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="relative">
+                      <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                      <input id="usrBusca"
+                             type="text"
+                             autocomplete="off"
+                             class="input pl-10!"
+                             name="usrBusca"
+                             role="combobox"
+                             [attr.aria-expanded]="dropdownUsrAberto()"
+                             aria-controls="usrBuscaLista"
+                             aria-autocomplete="list"
+                             [ngModel]="buscaUsr()"
+                             (ngModelChange)="aoDigitarBuscaUsr($event)"
+                             (focus)="abrirDropdownUsr()"
+                             (blur)="fecharDropdownUsr()"
+                             (keydown)="aoTeclarBuscaUsr($event)"
+                             placeholder="Digite o nome ou e-mail do usuário…" />
+                      @if (buscaUsr()) {
+                        <button type="button"
+                                (mousedown)="$event.preventDefault(); aoDigitarBuscaUsr('')"
+                                aria-label="Limpar busca"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                        </button>
+                      }
+                      @if (dropdownUsrAberto()) {
+                        <ul id="usrBuscaLista" role="listbox"
+                            class="absolute left-0 right-0 z-30 mt-1.5 max-h-48 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+                          @for (u of usuariosDisponiveisFiltrados(); track u.id; let idx = $index) {
+                            <li role="option" [attr.aria-selected]="indiceUsrAtivo() === idx">
+                              <button type="button"
+                                      (mousedown)="$event.preventDefault(); selecionarUsuario(u)"
+                                      (mouseenter)="indiceUsrAtivo.set(idx)"
+                                      class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors"
+                                      [class]="indiceUsrAtivo() === idx ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800'">
+                                <div class="flex min-w-0 items-center gap-2.5">
+                                  <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-[11px] font-black text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                    {{ (u.nome || '?').charAt(0).toUpperCase() }}
+                                  </span>
+                                  <div class="min-w-0">
+                                    <p class="truncate text-xs font-bold">{{ u.nome }}</p>
+                                    <p class="truncate text-[10px] text-gray-400">{{ u.email }}</p>
+                                  </div>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400">{{ rotuloPerfil(u.perfil) }}</span>
+                              </button>
+                            </li>
+                          } @empty {
+                            <li class="px-3 py-4 text-center text-xs text-gray-400">
+                              Nenhum usuário sem vínculo encontrado para "{{ buscaUsr() }}".
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
+                  }
                 </div>
               }
 
@@ -161,6 +229,10 @@ export class Colaboradores {
   editandoId = signal<string | null>(null);
   jaTemLogin = signal(false);
   modoAcesso = signal<ModoAcesso>('sem_login');
+  buscaUsr = signal('');
+  dropdownUsrAberto = signal(false);
+  indiceUsrAtivo = signal(0);
+  usuarioSelecionado = signal<Usuario | null>(null);
   alvoRemocao = signal<Colaborador | null>(null);
   removendo = signal(false);
   f: any = {};
@@ -169,8 +241,21 @@ export class Colaboradores {
   usuariosDisponiveis = computed(() => {
     const editId = this.editandoId();
     const usados = new Set(this.itens().filter((c) => c.id !== editId && c.user_id).map((c) => c.user_id));
-    return this.usuarios().filter((u) => !usados.has(u.id));
+    return this.usuarios().filter((u) => !usados.has(u.id) && (!u.colaborador || u.colaborador.id === editId));
   });
+
+  usuariosDisponiveisFiltrados = computed(() => {
+    const q = this.buscaUsr().trim().toLowerCase();
+    const lista = this.usuariosDisponiveis();
+    if (!q) return lista;
+    return lista.filter((u) =>
+      u.nome.toLowerCase().includes(q)
+      || u.email.toLowerCase().includes(q)
+      || this.rotuloPerfil(u.perfil).toLowerCase().includes(q),
+    );
+  });
+
+  rotuloPerfil(id: string) { return PERFIS.find((p) => p.id === id)?.rotulo ?? id; }
 
   constructor() { this.carregar(); }
 
@@ -182,6 +267,7 @@ export class Colaboradores {
   abrir() {
     this.editandoId.set(null);
     this.jaTemLogin.set(false);
+    this.limparEstadoAutocompleteUsr();
     this.modoAcesso.set('sem_login');
     this.f = { nome: '', user_id: '', funcao: 'Técnico', horaInicioExpediente: 8, acessoEmail: '', acessoSenha: '', acessoPerfil: 'TECNICO_CAMPO' };
     this.erroModal.set(''); this.aberto.set(true);
@@ -190,7 +276,12 @@ export class Colaboradores {
   editar(c: Colaborador) {
     this.editandoId.set(c.id);
     this.jaTemLogin.set(c.temLogin);
+    this.limparEstadoAutocompleteUsr();
     this.modoAcesso.set(c.temLogin ? 'existente' : 'sem_login');
+    if (c.user_id) {
+      const atual = this.usuarios().find((u) => u.id === c.user_id) ?? null;
+      this.usuarioSelecionado.set(atual);
+    }
     this.f = {
       nome: c.nome ?? '',
       user_id: c.user_id ?? '',
@@ -203,25 +294,83 @@ export class Colaboradores {
     this.erroModal.set(''); this.aberto.set(true);
   }
 
+  private limparEstadoAutocompleteUsr() {
+    this.buscaUsr.set('');
+    this.dropdownUsrAberto.set(false);
+    this.indiceUsrAtivo.set(0);
+    this.usuarioSelecionado.set(null);
+  }
+
   mudarModoAcesso(m: ModoAcesso) {
     this.modoAcesso.set(m);
-    if (m === 'existente' && !this.f.user_id && this.usuariosDisponiveis().length) {
-      this.f.user_id = this.usuariosDisponiveis()[0].id;
-      this.aoSelecionarUsuario(this.f.user_id);
-    }
-    if (m === 'sem_login') {
+    if (m === 'existente') {
+      if (!this.usuarioSelecionado()) {
+        this.buscaUsr.set('');
+        this.indiceUsrAtivo.set(0);
+        this.dropdownUsrAberto.set(true);
+      }
+    } else {
       this.f.user_id = '';
+      this.limparEstadoAutocompleteUsr();
     }
   }
 
-  aoSelecionarUsuario(userId: string) {
-    const u = this.usuariosDisponiveis().find((x) => x.id === userId);
-    if (u?.nome) {
-      this.f.nome = u.nome;
+  abrirDropdownUsr() {
+    this.indiceUsrAtivo.set(0);
+    this.dropdownUsrAberto.set(true);
+  }
+
+  fecharDropdownUsr() {
+    this.dropdownUsrAberto.set(false);
+  }
+
+  aoDigitarBuscaUsr(valor: string) {
+    this.buscaUsr.set(valor);
+    this.indiceUsrAtivo.set(0);
+    this.dropdownUsrAberto.set(true);
+  }
+
+  selecionarUsuario(u: Usuario) {
+    this.usuarioSelecionado.set(u);
+    this.f.user_id = u.id;
+    if (u.nome) this.f.nome = u.nome;
+    this.buscaUsr.set(u.nome);
+    this.dropdownUsrAberto.set(false);
+    this.erroModal.set('');
+  }
+
+  limparUsuarioSelecionado() {
+    this.usuarioSelecionado.set(null);
+    this.f.user_id = '';
+    this.buscaUsr.set('');
+    this.indiceUsrAtivo.set(0);
+    this.dropdownUsrAberto.set(true);
+  }
+
+  aoTeclarBuscaUsr(ev: KeyboardEvent) {
+    const lista = this.usuariosDisponiveisFiltrados();
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      this.dropdownUsrAberto.set(true);
+      if (lista.length) this.indiceUsrAtivo.set((this.indiceUsrAtivo() + 1) % lista.length);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      this.dropdownUsrAberto.set(true);
+      if (lista.length) this.indiceUsrAtivo.set((this.indiceUsrAtivo() - 1 + lista.length) % lista.length);
+    } else if (ev.key === 'Enter' && this.dropdownUsrAberto()) {
+      ev.preventDefault();
+      const escolhido = lista[this.indiceUsrAtivo()];
+      if (escolhido) this.selecionarUsuario(escolhido);
+    } else if (ev.key === 'Escape') {
+      this.dropdownUsrAberto.set(false);
     }
   }
 
   salvar() {
+    if (this.modoAcesso() === 'existente' && !this.f.user_id) {
+      this.erroModal.set('Pesquise e selecione um usuário sem vínculo na lista.');
+      return;
+    }
     this.salvando.set(true); this.erroModal.set('');
     const id = this.editandoId();
     const corpo: any = {
