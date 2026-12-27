@@ -1,40 +1,22 @@
-import { Router } from "express";
-import AuthController from "../controllers/auth.controller.js";
+import { Router } from 'express';
+import AuthController from '../controllers/auth.controller.js';
+import AdminController from '../controllers/admin.controller.js';
+import { authenticator } from '../middlewares/auth.middleware.js';
+import { loginRateLimit } from '../middlewares/security.middleware.js';
 
 const router = Router();
 
-/**
- * @swagger
- * /api/login:
- *   post:
- *     summary: Autentica o usuário no sistema
- *     tags:
- *       - Autenticação
- *     description: Realiza o login do usuário e retorna um token de autenticação
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - email
- *               - senha
- *             properties:
- *               email:
- *                 type: string
- *                 example: usuario@teste.com
- *               senha:
- *                 type: string
- *                 example: 123456
- *     responses:
- *       200:
- *         description: Login realizado com sucesso
- *       401:
- *         description: Credenciais inválidas
- *       500:
- *         description: Erro interno no servidor
- */
-router.post('/login', AuthController.login);
+// Fluxos públicos controlados (protegidos por rate limit + Turnstile CAPTCHA)
+router.post('/login', loginRateLimit, AuthController.login);
+router.post('/onboarding/empresa', loginRateLimit, AuthController.onboardingEmpresa);
+router.post('/auth/aceitar-convite', loginRateLimit, AuthController.aceitarConvite);
+router.post('/auth/refresh', AuthController.refresh);
+router.get('/legal/documentos-ativos', AuthController.documentosLegais);
+
+// Fluxos autenticados de sessão e atividade (Idle Session Timeout)
+router.get('/auth/me', authenticator, AuthController.me);
+router.post('/auth/ping', authenticator, AuthController.ping);
+router.post('/auth/logout', authenticator, AuthController.logout);
+router.post('/auth/encerrar-acesso-assistido', authenticator, AdminController.encerrarAcessoAssistido);
 
 export default router;

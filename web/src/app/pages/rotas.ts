@@ -15,7 +15,7 @@ const h = (min: number) => `${Math.floor(min / 60)}h${String(min % 60).padStart(
   template: `
     <div class="mb-6 flex items-center justify-between">
       <h2 class="text-lg font-bold text-gray-800 dark:text-white">Planejamento de Destinos</h2>
-      @if (auth.ehGestor()) { <button class="btn-dark" type="button" (click)="abrir()">+ Gerar Rota</button> }
+      @if (auth.temPermissao('rotas:gerar')) { <button class="btn-dark" type="button" (click)="abrir()">+ Gerar Rota</button> }
     </div>
     <app-alerta [texto]="erro()" />
 
@@ -33,7 +33,7 @@ const h = (min: number) => `${Math.floor(min / 60)}h${String(min % 60).padStart(
               <td class="px-8 py-5 text-gray-500 dark:text-gray-400">{{ r.resumo.distanciaKm | number: '1.0-1' }} km</td>
               <td class="px-8 py-5 font-black text-emerald-600 dark:text-emerald-400">{{ r.resumo.co2Kg | number: '1.0-1' }} kg</td>
               <td class="px-8 py-5 text-right">
-                @if (auth.ehGestor()) { <button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + r.nome" (click)="pedirRemocao(r, $event)"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button> }
+                @if (auth.temPermissao('rotas:excluir')) { <button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + r.nome" (click)="pedirRemocao(r, $event)"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button> }
               </td>
             </tr>
           } @empty { <tr><td colspan="6" class="px-8 py-8 text-center text-gray-400">Nenhuma rota gerada ainda.</td></tr> }

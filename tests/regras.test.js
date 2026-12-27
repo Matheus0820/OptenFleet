@@ -41,5 +41,14 @@ test('dtos: nunca expõem senha; colaborador traz nome do usuário populado e ca
     });
     assert.equal(c.nome, 'Carlos');
     assert.equal(c.user_id, 'u1');
+    assert.equal(c.temLogin, true);
     assert.equal(c.cargaSemanalHoras, 40);
+
+    const semLogin = new ColaboradorDto({
+        id: 'c2', nome: 'Marcos Campo', user_id: null,
+        funcao: 'Ajudante', horaInicioExpediente: 8, horaFimExpediente: 16, horasTrabalhoPorDia: 8,
+    });
+    assert.equal(semLogin.nome, 'Marcos Campo');
+    assert.equal(semLogin.user_id, null);
+    assert.equal(semLogin.temLogin, false);
 });

@@ -7,12 +7,12 @@ const JORNADA_ESTAGIARIO_H = 6;
 const JORNADA_PADRAO_H = 8;
 
 class ColaboradorService {
-    static async findAll() {
-        return (await ColaboradorRepository.findAll()).map((c) => new ColaboradorDto(c));
+    static async findAll(empresaId) {
+        return (await ColaboradorRepository.findAll({ empresa: empresaId })).map((c) => new ColaboradorDto(c));
     }
 
-    static async findById(id) {
-        const colaborador = await ColaboradorRepository.findById(id);
+    static async findById(id, empresaId) {
+        const colaborador = await ColaboradorRepository.findByIdInEmpresa(id, empresaId);
         if (!colaborador) throw naoEncontrado('Colaborador');
         return new ColaboradorDto(colaborador);
     }
@@ -29,20 +29,29 @@ class ColaboradorService {
         return { horasTrabalhoPorDia, horaFimExpediente };
     }
 
-    static async create(dados) {
+    // Colaborador pode existir COM ou SEM usuário de login vinculado (desacoplado de perfil/permissões).
+    static async create(dados, empresaId) {
         const calculado = this.calcularDados(dados);
 
-        const usuario = await UsuarioRepository.findById(dados.user_id);
-        if (!usuario) throw httpError(404, 'Usuário informado não existe.');
-        if (usuario.nivelAcesso !== 'Colaborador') {
-            throw httpError(403, 'Usuário informado não possui papel de Colaborador.');
-        }
-        if (await ColaboradorRepository.findByUserId(dados.user_id)) {
-            throw httpError(409, 'Usuário informado já está cadastrado como colaborador.');
+        let userId = null;
+        let nome = dados.nome?.trim() || '';
+
+        if (dados.user_id) {
+            const usuario = await UsuarioRepository.findByIdInEmpresa(dados.user_id, empresaId);
+            if (!usuario) throw httpError(404, 'Usuário informado não existe nesta empresa.');
+            if (await ColaboradorRepository.findByUserId(dados.user_id, empresaId)) {
+                throw httpError(409, 'Usuário informado já está vinculado a um colaborador.');
+            }
+            userId = usuario._id;
+            if (!nome) nome = usuario.nome;
         }
 
+        if (!nome) throw httpError(400, 'Informe o nome do colaborador ou selecione um usuário.');
+
         const novo = await ColaboradorRepository.create({
-            user_id: dados.user_id,
+            empresa: empresaId,
+            nome,
+            user_id: userId,
             funcao: dados.funcao,
             horaInicioExpediente: dados.horaInicioExpediente,
             ...calculado,
@@ -50,25 +59,43 @@ class ColaboradorService {
         return new ColaboradorDto(novo);
     }
 
-    static async atualizar(dados, id) {
-        const salvo = await ColaboradorRepository.findById(id);
+    static async atualizar(dados, id, empresaId) {
+        const salvo = await ColaboradorRepository.findByIdInEmpresa(id, empresaId);
         if (!salvo) throw naoEncontrado('Colaborador');
 
         const mesclado = {
             funcao: dados.funcao ?? salvo.funcao,
             horaInicioExpediente: dados.horaInicioExpediente ?? salvo.horaInicioExpediente,
         };
-        const atualizado = await ColaboradorRepository.update({ ...mesclado, ...this.calcularDados(mesclado) }, id);
+        const update = { ...mesclado, ...this.calcularDados(mesclado) };
+        if (dados.nome !== undefined && dados.nome.trim()) update.nome = dados.nome.trim();
+        if (dados.ativo !== undefined) update.ativo = Boolean(dados.ativo);
+
+        if (dados.user_id !== undefined) {
+            if (dados.user_id === null || dados.user_id === '') {
+                update.user_id = null;
+            } else {
+                const usuario = await UsuarioRepository.findByIdInEmpresa(dados.user_id, empresaId);
+                if (!usuario) throw httpError(404, 'Usuário informado não existe nesta empresa.');
+                const jaVinculado = await ColaboradorRepository.findByUserId(dados.user_id, empresaId);
+                if (jaVinculado && String(jaVinculado._id) !== String(id)) {
+                    throw httpError(409, 'Este usuário já está vinculado a outro colaborador.');
+                }
+                update.user_id = usuario._id;
+            }
+        }
+
+        const atualizado = await ColaboradorRepository.updateInEmpresa(update, id, empresaId);
         return new ColaboradorDto(atualizado);
     }
 
-    static put(dados, id) { return this.atualizar(dados, id); }
-    static patch(dados, id) { return this.atualizar(dados, id); }
+    static put(dados, id, empresaId) { return this.atualizar(dados, id, empresaId); }
+    static patch(dados, id, empresaId) { return this.atualizar(dados, id, empresaId); }
 
-    static async delete(id) {
-        const salvo = await ColaboradorRepository.findById(id);
+    static async delete(id, empresaId) {
+        const salvo = await ColaboradorRepository.findByIdInEmpresa(id, empresaId);
         if (!salvo) throw naoEncontrado('Colaborador');
-        await ColaboradorRepository.delete(id);
+        await ColaboradorRepository.deleteInEmpresa(id, empresaId);
         return new ColaboradorDto(salvo);
     }
 }

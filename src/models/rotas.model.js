@@ -29,6 +29,7 @@ const diaSchema = new mongoose.Schema({
 }, { _id: false });
 
 const rotaSchema = new mongoose.Schema({
+    empresa: { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', required: true, index: true },
     nome: { type: String, required: [true, 'O nome da rota é obrigatório.'], trim: true },
     horizonte: { type: String, required: true, enum: HORIZONTES },
     dataInicio: { type: Date, required: true },
@@ -49,5 +50,7 @@ const rotaSchema = new mongoose.Schema({
     dias: [diaSchema],
     naoAtendidos: [{ _id: false, cliente: mongoose.Schema.Types.ObjectId, nome: String, motivo: String }],
 }, { timestamps: true });
+
+rotaSchema.index({ empresa: 1, createdAt: -1 });
 
 export default mongoose.model('Rota', rotaSchema);

@@ -22,19 +22,20 @@ const janelaConsistente = ({ janelaInicio, janelaFim }) => {
 };
 
 class ClienteService {
-    static async findAll() {
-        return (await ClienteRepository.findAll()).map((c) => new ClienteDto(c));
+    static async findAll(empresaId) {
+        return (await ClienteRepository.findAll({ empresa: empresaId })).map((c) => new ClienteDto(c));
     }
 
-    static async findById(id) {
-        const cliente = await ClienteRepository.findById(id);
+    static async findById(id, empresaId) {
+        const cliente = await ClienteRepository.findByIdInEmpresa(id, empresaId);
         if (!cliente) throw naoEncontrado('Cliente');
         return new ClienteDto(cliente);
     }
 
-    static async create(dados) {
+    static async create(dados, empresaId) {
         const completo = {
             ...dados,
+            empresa: empresaId,
             ...resolverCoordenadas(dados),
             tempoServicoMin: dados.tempoServicoMin ?? TEMPO_SERVICO_PADRAO_MIN[dados.tipoServico],
         };
@@ -42,11 +43,10 @@ class ClienteService {
         return new ClienteDto(await ClienteRepository.create(completo));
     }
 
-    static async put(dados, id) {
-        const salvo = await ClienteRepository.findById(id);
+    static async put(dados, id, empresaId) {
+        const salvo = await ClienteRepository.findByIdInEmpresa(id, empresaId);
         if (!salvo) throw naoEncontrado('Cliente');
 
-        // PUT substitui: campos opcionais não enviados voltam ao padrão.
         const completo = {
             nome: dados.nome,
             tipoServico: dados.tipoServico,
@@ -59,15 +59,15 @@ class ClienteService {
             janelaFim: dados.janelaFim ?? 17,
         };
         janelaConsistente(completo);
-        return new ClienteDto(await ClienteRepository.update(completo, id));
+        return new ClienteDto(await ClienteRepository.updateInEmpresa(completo, id, empresaId));
     }
 
-    static async patch(dados, id) {
-        const salvo = await ClienteRepository.findById(id);
+    static async patch(dados, id, empresaId) {
+        const salvo = await ClienteRepository.findByIdInEmpresa(id, empresaId);
         if (!salvo) throw naoEncontrado('Cliente');
 
         const update = { ...dados };
-        // Trocou o link (ou informou coordenadas): recalcula as coordenadas.
+        delete update.empresa;
         if (dados.urlMaps !== undefined || dados.latitude !== undefined || dados.longitude !== undefined) {
             Object.assign(update, resolverCoordenadas({ ...dados, urlMaps: dados.urlMaps ?? salvo.urlMaps }));
         }
@@ -75,13 +75,13 @@ class ClienteService {
             janelaInicio: dados.janelaInicio ?? salvo.janelaInicio,
             janelaFim: dados.janelaFim ?? salvo.janelaFim,
         });
-        return new ClienteDto(await ClienteRepository.update(update, id));
+        return new ClienteDto(await ClienteRepository.updateInEmpresa(update, id, empresaId));
     }
 
-    static async delete(id) {
-        const salvo = await ClienteRepository.findById(id);
+    static async delete(id, empresaId) {
+        const salvo = await ClienteRepository.findByIdInEmpresa(id, empresaId);
         if (!salvo) throw naoEncontrado('Cliente');
-        await ClienteRepository.delete(id);
+        await ClienteRepository.deleteInEmpresa(id, empresaId);
         return new ClienteDto(salvo);
     }
 }

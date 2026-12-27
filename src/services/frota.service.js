@@ -1,38 +1,46 @@
 import FrotaRepository from '../repositories/frota.repository.js';
+import Empresa from '../models/empresas.model.js';
 import { FrotaDto } from '../dtos/frota.dto.js';
-import { naoEncontrado } from '../utils/errors.js';
+import { httpError, naoEncontrado } from '../utils/errors.js';
 
 const CAMPOS = ['marca', 'modelo', 'categoria', 'anoFabricacao', 'placa', 'capacidadeCarga', 'capacidadeMaximaTanque', 'quilometroPorLitro'];
 const apenasCampos = (dados) => Object.fromEntries(CAMPOS.filter((c) => dados[c] !== undefined).map((c) => [c, dados[c]]));
 
 class FrotaService {
-    static async findAll() {
-        return (await FrotaRepository.findAll()).map((v) => new FrotaDto(v));
+    static async findAll(empresaId) {
+        return (await FrotaRepository.findAll({ empresa: empresaId })).map((v) => new FrotaDto(v));
     }
 
-    static async findById(id) {
-        const veiculo = await FrotaRepository.findById(id);
+    static async findById(id, empresaId) {
+        const veiculo = await FrotaRepository.findByIdInEmpresa(id, empresaId);
         if (!veiculo) throw naoEncontrado('Veículo');
         return new FrotaDto(veiculo);
     }
 
-    static async create(dados) {
-        return new FrotaDto(await FrotaRepository.create(apenasCampos(dados)));
+    static async create(dados, empresaId) {
+        const empresa = await Empresa.findById(empresaId).lean();
+        const limite = empresa?.limites?.maxVeiculos;
+        if (limite) {
+            const atual = await FrotaRepository.count({ empresa: empresaId });
+            if (atual >= limite) {
+                throw httpError(403, `Limite de veículos do plano ${empresa.plano} atingido (${limite}). Faça upgrade ou solicite expansão no suporte.`);
+            }
+        }
+        return new FrotaDto(await FrotaRepository.create({ ...apenasCampos(dados), empresa: empresaId }));
     }
 
-    // PUT e PATCH compartilham a lógica; a diferença (campos obrigatórios) está no validator.
-    static async atualizar(dados, id) {
-        if (!(await FrotaRepository.findById(id))) throw naoEncontrado('Veículo');
-        return new FrotaDto(await FrotaRepository.update(apenasCampos(dados), id));
+    static async atualizar(dados, id, empresaId) {
+        if (!(await FrotaRepository.findByIdInEmpresa(id, empresaId))) throw naoEncontrado('Veículo');
+        return new FrotaDto(await FrotaRepository.updateInEmpresa(apenasCampos(dados), id, empresaId));
     }
 
-    static put(dados, id) { return this.atualizar(dados, id); }
-    static patch(dados, id) { return this.atualizar(dados, id); }
+    static put(dados, id, empresaId) { return this.atualizar(dados, id, empresaId); }
+    static patch(dados, id, empresaId) { return this.atualizar(dados, id, empresaId); }
 
-    static async delete(id) {
-        const salvo = await FrotaRepository.findById(id);
+    static async delete(id, empresaId) {
+        const salvo = await FrotaRepository.findByIdInEmpresa(id, empresaId);
         if (!salvo) throw naoEncontrado('Veículo');
-        await FrotaRepository.delete(id);
+        await FrotaRepository.deleteInEmpresa(id, empresaId);
         return new FrotaDto(salvo);
     }
 }

@@ -1,7 +1,53 @@
 export type NivelAcesso = 'Colaborador' | 'Gestor';
+export type Escopo = 'EMPRESA' | 'OPTEN_ADMIN';
 export type Horizonte = 'Diário' | 'Semanal' | 'Mensal';
+export type StatusEmpresa = 'TRIAL' | 'ATIVA' | 'SUSPENSA';
+export type PlanoEmpresa = 'Starter' | 'Pro' | 'Enterprise';
+export type StatusChamado = 'ABERTO' | 'EM_ATENDIMENTO' | 'AGUARDANDO_CLIENTE' | 'RESOLVIDO';
 
-export interface Usuario { id: string; nome: string; email: string; nivelAcesso: NivelAcesso; }
+export interface ConfiguracaoSessao {
+  timeoutInatividadeMin: number;
+  avisoInatividadeSeg: number;
+}
+
+export interface EmpresaResumo {
+  id: string;
+  razaoSocial: string;
+  nomeFantasia: string;
+  cnpj?: string | null;
+  status: StatusEmpresa;
+  plano: PlanoEmpresa;
+  limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
+  trialAte?: string | null;
+  deposito: { nome: string; latitude: number; longitude: number };
+  tema: { corPrimaria: string; corSecundaria: string; modoPadrao: 'claro' | 'escuro' };
+  uso?: { veiculos: number; usuarios: number; rotasMes: number };
+  createdAt?: string;
+}
+
+export interface Usuario {
+  id: string;
+  nome: string;
+  email: string;
+  escopo: Escopo;
+  empresaId: string | null;
+  nivelAcesso: NivelAcesso;
+  perfil: string;
+  permissoes: string[];
+  ativo?: boolean;
+  createdAt?: string;
+}
+
+export interface ConviteUsuario {
+  id: string;
+  nome: string;
+  email: string;
+  perfil: string;
+  permissoes?: string[];
+  expiraEm: string;
+  token?: string;
+  linkConvite?: string;
+}
 
 export interface Veiculo {
   id: string; marca: string; modelo: string; categoria: 'Insumos' | 'Pessoas'; anoFabricacao: number;
@@ -10,8 +56,8 @@ export interface Veiculo {
 }
 
 export interface Colaborador {
-  id: string; user_id: string; nome: string | null; email: string | null; funcao: string;
-  horaInicioExpediente: number; horaFimExpediente: number; horasTrabalhoPorDia: number; cargaSemanalHoras: number;
+  id: string; user_id: string | null; temLogin: boolean; nome: string | null; email: string | null; funcao: string;
+  horaInicioExpediente: number; horaFimExpediente: number; horasTrabalhoPorDia: number; cargaSemanalHoras: number; ativo?: boolean;
 }
 
 export interface Cliente {
@@ -36,7 +82,13 @@ export interface Rota {
 export interface Dashboard {
   rotas: number; colaboradores: number; frota: number; clientes: number;
   reducaoMensalCo2Kg: number; emissaoMensalCo2Kg: number;
+  assinatura?: {
+    plano: PlanoEmpresa; status: StatusEmpresa; trialAte?: string | null;
+    limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
+    uso: { veiculos: number; usuarios: number; rotasMes: number };
+  } | null;
 }
+
 export interface RelEmissoes {
   meses: { periodo: string; rotas: number; distanciaKm: number; litros: number; co2Kg: number; reducaoCo2Kg: number }[];
   totais: { co2Kg: number; reducaoCo2Kg: number; distanciaKm: number };
@@ -44,5 +96,75 @@ export interface RelEmissoes {
 export interface RelEquipe {
   colaboradores: number; horasSemanaisContratadas: number; horasEmRotaNoMes: number;
   porFuncao: Record<string, { colaboradores: number; horasSemanais: number }>;
-  detalhe: { nome: string; funcao: string; jornada: string; cargaSemanalHoras: number }[];
+  detalhe: { nome: string; temLogin?: boolean; funcao: string; jornada: string; cargaSemanalHoras: number }[];
+}
+
+export interface MensagemChamado {
+  autor: string; autorNome: string; escopoAutor: Escopo; texto: string; interna?: boolean; criadaEm: string;
+}
+
+export interface ChamadoSuporte {
+  id: string;
+  empresaId?: string | null;
+  empresaNome?: string;
+  empresaPlano?: string;
+  titulo: string;
+  categoria: string;
+  prioridade: string;
+  status: StatusChamado;
+  abertoPorNome: string;
+  mensagens: MensagemChamado[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConfiguracaoSistema {
+  seguranca: {
+    timeoutInatividadeMin: number;
+    avisoInatividadeSeg: number;
+    maxTentativasLogin: number;
+    lockoutMin: number;
+    captchaModo: 'desativado' | 'adaptativo' | 'sempre';
+    exigir2faAdmin: boolean;
+  };
+  operacao: {
+    solverTimeLimitSeg: number;
+    provedorRotasPadrao: 'osrm' | 'valhalla' | 'here';
+    margemImprevistoPct: number;
+    margemMinPorParada: number;
+    utilizacaoAlvoMinPct: number;
+    utilizacaoAlvoMaxPct: number;
+  };
+  comercial: {
+    diasTrialPadrao: number;
+    gracePeriodDias: number;
+    novosCadastrosAbertos: boolean;
+    modoManutencao: boolean;
+    versaoTermos: string;
+    versaoPrivacidade: string;
+  };
+  updatedAt?: string | null;
+}
+
+export interface AdminResumo {
+  empresas: { total: number; ativas: number; trial: number; suspensas: number };
+  usuarios: number;
+  frota: number;
+  rotasMes: number;
+  chamadosAbertos: number;
+  timeoutInatividadeMin: number;
+  modoManutencao: boolean;
+}
+
+export interface AuditLogItem {
+  id: string;
+  empresaNome: string;
+  atorNome: string;
+  escopoAtor: string;
+  acao: string;
+  recurso: string;
+  recursoId: string | null;
+  impersonando: boolean;
+  detalhes: Record<string, unknown>;
+  createdAt: string;
 }

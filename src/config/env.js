@@ -37,6 +37,7 @@ export const env = {
     get port() { return Number(process.env.PORT) || 3000; },
     get jwtSecret() { return process.env.JWT_SECRET; },
     get mongoUrl() { return process.env.MONGODB_URL; },
+    get redisUrl() { return (process.env.REDIS_URL || '').trim(); },
     get pythonBin() { return detectarPython(); },
     get solverTimeLimit() { return Number(process.env.SOLVER_TIME_LIMIT) || 10; },
     // Servidor OSRM para matriz de distância/tempo. Vazio = usa estimativa haversine.
@@ -60,6 +61,10 @@ export const env = {
     get logLevel() {
         return process.env.LOG_LEVEL || (this.nodeEnv === 'test' ? 'silent' : 'info');
     },
+    get turnstileSecret() { return (process.env.TURNSTILE_SECRET || '').trim(); },
+    get turnstileSiteKey() { return (process.env.TURNSTILE_SITE_KEY || '').trim(); },
+    get optenAdminEmail() { return (process.env.OPTEN_ADMIN_EMAIL || '').trim(); },
+    get optenAdminSenha() { return process.env.OPTEN_ADMIN_SENHA || ''; },
     get deposito() {
         return {
             nome: process.env.DEPOT_NOME || 'Depósito Opt.en',

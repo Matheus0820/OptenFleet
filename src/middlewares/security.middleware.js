@@ -1,7 +1,27 @@
 import rateLimit from 'express-rate-limit';
+import Redis from 'ioredis';
+import { RedisStore } from 'rate-limit-redis';
 import { env } from '../config/env.js';
+import { logger } from '../utils/logger.js';
 
 const CHAVES_PROIBIDAS = new Set(['__proto__', 'constructor', 'prototype']);
+
+let redisClient = null;
+const obterRedis = () => {
+    if (!env.redisUrl) return null;
+    if (!redisClient) {
+        redisClient = new Redis(env.redisUrl, { maxRetriesPerRequest: 2, enableReadyCheck: true });
+        redisClient.on('error', (err) => logger.warn({ err }, 'Erro na conexão Redis'));
+    }
+    return redisClient;
+};
+
+export const fecharRedis = async () => {
+    if (redisClient) {
+        await redisClient.quit().catch(() => {});
+        redisClient = null;
+    }
+};
 
 const sanitizarValor = (valor) => {
     if (Array.isArray(valor)) {
@@ -57,35 +77,48 @@ export const corsMiddleware = (req, res, next) => {
     return next();
 };
 
-const criarLimiter = ({ windowMs, limit, message, skip, skipSuccessfulRequests = false }) =>
-    rateLimit({
+const criarLimiter = ({ prefix, windowMs, limit, message, skip, skipSuccessfulRequests = false }) => {
+    const client = obterRedis();
+    const store = client
+        ? new RedisStore({
+            prefix: `rl:${prefix}:`,
+            sendCommand: (...args) => client.call(...args),
+        })
+        : undefined;
+
+    return rateLimit({
         windowMs,
         limit,
+        store,
         standardHeaders: true,
         legacyHeaders: false,
         skipSuccessfulRequests,
         skip: (req) => process.env.DISABLE_RATE_LIMIT === 'true' || Boolean(skip?.(req)),
         message: { message },
     });
+};
 
 // Limite global da API: 300 requisições / 15 min por IP (exceto healthcheck).
 export const globalRateLimit = criarLimiter({
+    prefix: 'global',
     windowMs: 15 * 60 * 1000,
     limit: 300,
     skip: (req) => req.path === '/saude',
     message: 'Muitas requisições. Aguarde alguns minutos antes de tentar novamente.',
 });
 
-// Força bruta no login: 15 tentativas falhas / 15 min por IP.
+// Força bruta no login e onboarding: 15 tentativas falhas / 15 min por IP.
 export const loginRateLimit = criarLimiter({
+    prefix: 'login',
     windowMs: 15 * 60 * 1000,
     limit: 15,
     skipSuccessfulRequests: true,
-    message: 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.',
+    message: 'Muitas tentativas de acesso. Aguarde alguns minutos e tente novamente.',
 });
 
 // Proteção contra abuso de CPU no solver OR-Tools: 20 gerações / 15 min por IP.
 export const rotasRateLimit = criarLimiter({
+    prefix: 'rotas',
     windowMs: 15 * 60 * 1000,
     limit: 20,
     skip: (req) => req.method !== 'POST',

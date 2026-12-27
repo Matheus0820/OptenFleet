@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import mongoose from 'mongoose';
 import { fileURLToPath } from 'url';
 import swaggerUi from 'swagger-ui-express';
@@ -11,7 +12,6 @@ import { httpLogger } from './utils/logger.js';
 import {
     corsMiddleware,
     globalRateLimit,
-    loginRateLimit,
     rotasRateLimit,
     sanitizeNoSql,
 } from './middlewares/security.middleware.js';
@@ -25,6 +25,9 @@ import routesUsuario from './routes/usuarios.routes.js';
 import routesRotas from './routes/rotas.routes.js';
 import routesPainel from './routes/painel.routes.js';
 import routesAuth from './routes/auth.routes.js';
+import routesEmpresa from './routes/empresa.routes.js';
+import routesSuporte from './routes/suporte.routes.js';
+import routesAdmin from './routes/admin.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '../public'); // build do Angular (ver Dockerfile)
@@ -44,12 +47,13 @@ const helmetSpa = helmet({
     contentSecurityPolicy: {
         directives: {
             defaultSrc: ["'self'"],
-            scriptSrc: ["'self'"],
+            scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
             styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
             styleSrcElem: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
             fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
             imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-            connectSrc: ["'self'"],
+            frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
+            connectSrc: ["'self'", 'https://challenges.cloudflare.com'],
             objectSrc: ["'none'"],
             frameAncestors: ["'none'"],
             baseUri: ["'self'"],
@@ -64,6 +68,8 @@ app.use((req, res, next) => {
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
     return req.path.startsWith('/api-docs') ? helmetSwagger(req, res, next) : helmetSpa(req, res, next);
 });
+
+app.use(cookieParser());
 app.use(express.json({ limit: '100kb' }));
 app.use(sanitizeNoSql);
 
@@ -77,7 +83,6 @@ app.use(
 
 // Rate limiting em camadas.
 app.use('/api', globalRateLimit);
-app.use('/api/login', loginRateLimit);
 app.use('/api/rotas', rotasRateLimit);
 
 // Healthcheck real: valida conectividade com o MongoDB (200 ok / 503 degraded).
@@ -89,6 +94,9 @@ app.get('/api/saude', (req, res) => {
     });
 });
 
+app.use('/api/admin', routesAdmin);
+app.use('/api/empresa', routesEmpresa);
+app.use('/api/suporte', routesSuporte);
 app.use('/api/colaboradores', routesColaboradores);
 app.use('/api/frota', routesFrota);
 app.use('/api/clientes', routesClientes);

@@ -1,7 +1,7 @@
-# Sobe o app (API + front + solver) e um MongoDB local.
+# Sobe o app (API + front + solver), MongoDB e Redis (rate limit distribuído / fila BullMQ).
 #   cp .env.example .env   # defina JWT_SECRET (>=32 caracteres em produção)
 #   docker compose up --build
-# Para usar MongoDB Atlas: defina MONGODB_URL no .env e rode `docker compose up --build app --no-deps`.
+# Para usar MongoDB Atlas: defina MONGODB_URL no .env e rode `docker compose up --build app redis --no-deps`.
 services:
   app:
     build: .
@@ -11,18 +11,25 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       MONGODB_URL: ${MONGODB_URL:-mongodb://mongo:27017}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       OSRM_URL: ${OSRM_URL-https://router.project-osrm.org}
       SOLVER_TIME_LIMIT: ${SOLVER_TIME_LIMIT:-10}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      OPTEN_ADMIN_EMAIL: ${OPTEN_ADMIN_EMAIL:-}
+      OPTEN_ADMIN_SENHA: ${OPTEN_ADMIN_SENHA:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DEPOT_NOME: ${DEPOT_NOME:-Depósito Opt.en}
       DEPOT_LAT: ${DEPOT_LAT:--5.843444}
       DEPOT_LNG: ${DEPOT_LNG:--35.199407}
     depends_on:
       mongo:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 
@@ -38,5 +45,18 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   mongo-data:
+  redis-data:
