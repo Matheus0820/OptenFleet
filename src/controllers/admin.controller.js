@@ -257,6 +257,7 @@ class AdminController {
                     limites: empresa.limites,
                     deposito: empresa.deposito,
                     tema: empresa.tema,
+                    tarifas: empresa.tarifas,
                 },
                 impersonando: true,
                 configuracaoSessao,

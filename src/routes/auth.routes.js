@@ -3,6 +3,7 @@ import AuthController from '../controllers/auth.controller.js';
 import AdminController from '../controllers/admin.controller.js';
 import { authenticator } from '../middlewares/auth.middleware.js';
 import { loginRateLimit } from '../middlewares/security.middleware.js';
+import { receberUploadImagem } from '../services/upload.service.js';
 
 const router = Router();
 
@@ -13,8 +14,11 @@ router.post('/auth/aceitar-convite', loginRateLimit, AuthController.aceitarConvi
 router.post('/auth/refresh', AuthController.refresh);
 router.get('/legal/documentos-ativos', AuthController.documentosLegais);
 
-// Fluxos autenticados de sessão e atividade (Idle Session Timeout)
+// Fluxos autenticados de sessão, perfil e atividade (Idle Session Timeout)
 router.get('/auth/me', authenticator, AuthController.me);
+router.patch('/auth/perfil', authenticator, AuthController.atualizarPerfil);
+router.post('/auth/perfil/avatar', authenticator, receberUploadImagem('arquivo'), AuthController.uploadAvatar);
+router.delete('/auth/perfil/avatar', authenticator, AuthController.removerAvatar);
 router.post('/auth/ping', authenticator, AuthController.ping);
 router.post('/auth/logout', authenticator, AuthController.logout);
 router.post('/auth/encerrar-acesso-assistido', authenticator, AdminController.encerrarAcessoAssistido);

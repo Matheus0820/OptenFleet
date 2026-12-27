@@ -26,6 +26,11 @@ services:
       DEPOT_NOME: ${DEPOT_NOME:-Depósito Opt.en}
       DEPOT_LAT: ${DEPOT_LAT:--5.843444}
       DEPOT_LNG: ${DEPOT_LNG:--35.199407}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/uploads}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+      SIGNING_PRIVATE_KEY_PEM: ${SIGNING_PRIVATE_KEY_PEM:-}
+    volumes:
+      - uploads-data:/app/uploads
     depends_on:
       mongo:
         condition: service_healthy
@@ -60,3 +65,4 @@ services:
 volumes:
   mongo-data:
   redis-data:
+  uploads-data:

@@ -107,9 +107,19 @@ app.use('/api', routesAuth);
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Rota não encontrada.' }));
 
+// Uploads sanitizados (logos e avatares) servidos com proteção nosniff e bloqueio de dotfiles.
+app.use('/uploads', express.static(env.uploadDir, {
+    dotfiles: 'deny',
+    maxAge: '7d',
+    setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    },
+}));
+
 // Front Angular (SPA) servido pelo mesmo Express.
 app.use(express.static(PUBLIC_DIR));
-app.get(/^\/(?!api).*/, (req, res, next) => {
+app.get(/^\/(?!api|uploads).*/, (req, res, next) => {
     const index = path.join(PUBLIC_DIR, 'index.html');
     fs.existsSync(index) ? res.sendFile(index) : next();
 });

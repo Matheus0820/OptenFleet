@@ -30,6 +30,13 @@ const empresaSchema = new mongoose.Schema({
         corPrimaria: { type: String, default: '#10b981', trim: true },
         corSecundaria: { type: String, default: '#059669', trim: true },
         modoPadrao: { type: String, enum: ['claro', 'escuro'], default: 'claro' },
+        logoDashboardUrl: { type: String, default: null },
+        logoRelatorioUrl: { type: String, default: null },
+    },
+    tarifas: {
+        combustivelPorLitro: { type: Number, default: 6.19, min: 0 },
+        energiaKwh: { type: Number, default: 0.89, min: 0 },
+        moeda: { type: String, default: 'BRL', trim: true },
     },
     ativo: { type: Boolean, default: true },
 }, { timestamps: true });

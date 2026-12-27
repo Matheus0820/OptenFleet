@@ -141,6 +141,8 @@ vite.config.ts.timestamp-*
 # Opt.en: build do Angular copiado para a API e artefatos do front
 public/*
 !public/.gitkeep
+uploads/*
+!uploads/.gitkeep
 web/node_modules
 web/dist
 web/.angular

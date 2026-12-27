@@ -65,6 +65,15 @@ export const env = {
     get turnstileSiteKey() { return (process.env.TURNSTILE_SITE_KEY || '').trim(); },
     get optenAdminEmail() { return (process.env.OPTEN_ADMIN_EMAIL || '').trim(); },
     get optenAdminSenha() { return process.env.OPTEN_ADMIN_SENHA || ''; },
+    get uploadDir() {
+        const custom = (process.env.UPLOAD_DIR || '').trim();
+        return custom ? path.resolve(ROOT_DIR, custom) : path.join(ROOT_DIR, 'uploads');
+    },
+    get publicAppUrl() { return (process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, ''); },
+    get signingPrivateKeyPem() {
+        const raw = (process.env.SIGNING_PRIVATE_KEY_PEM || '').trim();
+        return raw ? raw.replace(/\\n/g, '\n') : '';
+    },
     get deposito() {
         return {
             nome: process.env.DEPOT_NOME || 'Depósito Opt.en',

@@ -1,14 +1,19 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { IdleMonitor } from '../core/idle';
-import { Modal } from './ui';
+import { Usuario } from '../core/models';
+import { ThemeService } from '../core/theme';
+import { Alerta, Modal } from './ui';
 
 const TEMA = 'opten.tema';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Modal],
+  imports: [FormsModule, RouterOutlet, RouterLink, RouterLinkActive, Modal, Alerta],
   template: `
     @if (auth.estaImpersonando()) {
       <div class="flex flex-wrap items-center justify-between gap-3 bg-amber-500 px-6 py-2.5 text-xs font-bold text-white">
@@ -27,14 +32,18 @@ const TEMA = 'opten.tema';
       <aside class="fixed inset-y-0 left-0 z-50 w-64 transform border-r border-gray-100 bg-white transition-transform duration-300 ease-in-out dark:border-gray-800 dark:bg-gray-900 lg:static lg:translate-x-0"
              [class.translate-x-0]="menuAberto()" [class.-translate-x-full]="!menuAberto()">
         <div class="flex items-center justify-between border-b border-gray-50 p-7 dark:border-gray-800">
-          <div class="flex items-center gap-3">
-            <img src="logo.png" alt="Opt.en Fleet" class="h-11 w-11 rounded-[11px] object-contain" />
-            <div>
-              <span class="block text-xl font-bold leading-none dark:text-white">Opt.en <span class="text-sm font-light text-emerald-500">{{ auth.ehOptenAdmin() ? 'Admin' : 'Fleet' }}</span></span>
+          <div class="flex min-w-0 items-center gap-3">
+            <img [src]="logoSidebar()" [alt]="auth.empresa()?.nomeFantasia || 'Opt.en Fleet'"
+                 class="h-11 w-11 shrink-0 rounded-[11px] bg-gray-50 object-contain p-0.5 dark:bg-gray-800" />
+            <div class="min-w-0">
               @if (auth.empresa(); as emp) {
-                <span class="mt-1 block max-w-[140px] truncate text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ emp.nomeFantasia }}</span>
-              } @else if (auth.ehOptenAdmin()) {
-                <span class="mt-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-500">Opten Solution</span>
+                <span class="block truncate text-base font-extrabold leading-tight dark:text-white">{{ emp.nomeFantasia }}</span>
+                <span class="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Opt.en Fleet</span>
+              } @else {
+                <span class="block text-xl font-bold leading-none dark:text-white">Opt.en <span class="text-sm font-light" style="color: var(--brand-primary)">{{ auth.ehOptenAdmin() ? 'Admin' : 'Fleet' }}</span></span>
+                @if (auth.ehOptenAdmin()) {
+                  <span class="mt-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-500">Opten Solution</span>
+                }
               }
             </div>
           </div>
@@ -43,7 +52,7 @@ const TEMA = 'opten.tema';
         <nav class="mt-4" aria-label="Principal">
           @for (item of itens(); track item.rota) {
             <a [routerLink]="item.rota" routerLinkActive="active-link" (click)="menuAberto.set(false)"
-               class="flex w-full items-center gap-4 px-8 py-3.5 text-sm text-gray-400 transition-all hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-900/30 dark:hover:text-emerald-400">
+               class="flex w-full items-center gap-4 px-8 py-3.5 text-sm text-gray-400 transition-all hover:bg-gray-50 hover:text-gray-700 dark:hover:bg-gray-800/60 dark:hover:text-gray-200">
               <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 @switch (item.icone) {
                   @case ('dashboard') { <rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/> }
@@ -55,7 +64,7 @@ const TEMA = 'opten.tema';
                   @case ('shield') { <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/> }
                   @case ('support') { <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/> }
                   @case ('building') { <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/> }
-                  @case ('settings') { <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/> }
+                  @case ('settings') { <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/> }
                   @case ('audit') { <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 13h6M9 17h4"/> }
                 }
               </svg><span>{{ item.rotulo }}</span>
@@ -78,7 +87,7 @@ const TEMA = 'opten.tema';
               </p>
             </div>
           </div>
-          <div class="flex w-full items-center justify-between gap-4 sm:w-auto sm:justify-end">
+          <div class="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
             <button type="button" (click)="alternarTema()" [attr.aria-label]="escuro() ? 'Modo claro' : 'Modo escuro'"
                     class="rounded-xl border border-gray-100 bg-white p-2.5 text-gray-500 shadow-sm transition-all hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700">
               <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -86,24 +95,85 @@ const TEMA = 'opten.tema';
                 @else { <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/> }
               </svg>
             </button>
-            <div class="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-2 px-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            <div class="hidden items-center gap-3 rounded-xl border border-gray-100 bg-white p-2 px-4 shadow-sm sm:flex dark:border-gray-700 dark:bg-gray-800"
                  [title]="'Logout automático após ' + auth.configuracaoSessao().timeoutInatividadeMin + ' min sem interação'">
               <div class="h-2 w-2 animate-pulse rounded-full bg-green-500"></div>
               <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">Sistema Ativo</span>
             </div>
-            <button type="button" class="text-xs font-bold text-gray-400 hover:text-red-500" (click)="auth.logout()">Sair</button>
+            <button type="button" (click)="abrirPerfil()"
+                    aria-label="Meu perfil e foto"
+                    title="Editar meu perfil e foto"
+                    class="flex items-center gap-2 rounded-xl border border-gray-100 bg-white p-1.5 pr-3 shadow-sm transition-colors hover:border-gray-200 dark:border-gray-700 dark:bg-gray-800">
+              @if (auth.usuario()?.avatarUrl; as av) {
+                <img [src]="av" [alt]="auth.usuario()?.nome || 'Avatar'" class="h-7 w-7 rounded-lg object-cover" />
+              } @else {
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black text-white"
+                      style="background-color: var(--brand-primary)">
+                  {{ (auth.usuario()?.nome || '?').charAt(0).toUpperCase() }}
+                </span>
+              }
+              <span class="hidden max-w-[110px] truncate text-xs font-bold text-gray-700 md:inline dark:text-gray-200">Perfil</span>
+            </button>
+            <button type="button" class="text-xs font-bold text-gray-400 hover:text-red-500" (click)="sair()">Sair</button>
           </div>
         </header>
         <div class="animate-fadeIn"><router-outlet /></div>
       </main>
     </div>
 
+    <!-- MODAL MEU PERFIL & FOTO (AVATAR) -->
+    @if (perfilAberto()) {
+      <app-modal titulo="Meu Perfil" subtitulo="Atualize seu nome e sua foto de perfil (PNG, JPEG ou WebP até 2 MB)." (fechar)="perfilAberto.set(false)">
+        <div class="space-y-5">
+          <div class="flex flex-col items-center gap-4 rounded-2xl border border-gray-100 bg-gray-50/70 p-5 sm:flex-row dark:border-gray-800 dark:bg-gray-800/40">
+            @if (auth.usuario()?.avatarUrl; as av) {
+              <img [src]="av" [alt]="auth.usuario()?.nome || 'Foto de perfil'" class="h-20 w-20 shrink-0 rounded-2xl border border-gray-200 object-cover dark:border-gray-700" />
+            } @else {
+              <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl text-2xl font-black text-white"
+                   style="background-color: var(--brand-primary)">
+                {{ (auth.usuario()?.nome || '?').charAt(0).toUpperCase() }}
+              </div>
+            }
+            <div class="flex-1 space-y-2 text-center sm:text-left">
+              <p class="text-xs font-bold text-gray-800 dark:text-white">{{ auth.usuario()?.email }}</p>
+              <p class="text-[11px] text-gray-400">Metadados EXIF/GPS são removidos automaticamente no servidor.</p>
+              <div class="flex flex-wrap justify-center gap-2 sm:justify-start">
+                <label class="btn-primary cursor-pointer py-2! text-[11px]">
+                  {{ enviandoAvatar() ? 'Enviando…' : 'Enviar nova foto' }}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" [disabled]="enviandoAvatar()" (change)="aoEscolherAvatar($event)" />
+                </label>
+                @if (auth.usuario()?.avatarUrl) {
+                  <button type="button" [disabled]="enviandoAvatar()" (click)="removerAvatar()"
+                          class="rounded-xl border border-gray-200 px-3 py-2 text-[11px] font-bold text-gray-500 hover:border-red-300 hover:text-red-500 dark:border-gray-700 dark:text-gray-300">
+                    Remover foto
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+
+          <form class="space-y-4" (ngSubmit)="salvarNomePerfil()">
+            <div>
+              <label class="label" for="meuNome">Nome exibido</label>
+              <input id="meuNome" class="input" name="meuNome" [(ngModel)]="nomePerfil" required minlength="2" />
+            </div>
+            <app-alerta [texto]="erroPerfil()" />
+            <app-alerta [texto]="okPerfil()" tipo="aviso" />
+            <div class="flex justify-end gap-2">
+              <button type="button" class="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-500 dark:border-gray-700 dark:text-gray-300" (click)="perfilAberto.set(false)">Fechar</button>
+              <button class="btn-primary" type="submit" [disabled]="salvandoPerfil()">{{ salvandoPerfil() ? 'Salvando…' : 'Salvar nome' }}</button>
+            </div>
+          </form>
+        </div>
+      </app-modal>
+    }
+
     @if (idle.avisoAberto()) {
       <app-modal titulo="Você ainda está aí?" (fechar)="idle.continuarConectado()">
         <div class="space-y-4">
           <p class="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
             Por segurança, sua sessão será encerrada por inatividade em
-            <strong class="text-lg font-black text-emerald-600 dark:text-emerald-400">{{ tempoFormatado() }}</strong>.
+            <strong class="text-lg font-black" style="color: var(--brand-secondary)">{{ tempoFormatado() }}</strong>.
           </p>
           <p class="text-xs text-gray-400">
             Clique em <b>Continuar conectado</b> para manter sua sessão ativa sem perder seu trabalho.
@@ -127,10 +197,24 @@ const TEMA = 'opten.tema';
     }`,
 })
 export class Shell implements OnInit, OnDestroy {
+  private http = inject(HttpClient);
+  private theme = inject(ThemeService);
   auth = inject(Auth);
   idle = inject(IdleMonitor);
   menuAberto = signal(false);
   escuro = signal(this.temaSalvo());
+
+  perfilAberto = signal(false);
+  nomePerfil = '';
+  salvandoPerfil = signal(false);
+  enviandoAvatar = signal(false);
+  erroPerfil = signal('');
+  okPerfil = signal('');
+
+  logoSidebar = computed(() => {
+    if (this.auth.ehOptenAdmin()) return 'logo.png';
+    return this.auth.empresa()?.tema?.logoDashboardUrl || 'logo.png';
+  });
 
   tempoFormatado = computed(() => {
     const s = Math.max(0, this.idle.segundosRestantes());
@@ -167,6 +251,9 @@ export class Shell implements OnInit, OnDestroy {
       document.documentElement.classList.toggle('dark', this.escuro());
       try { localStorage.setItem(TEMA, this.escuro() ? 'escuro' : 'claro'); } catch { /* ignore */ }
     });
+    effect(() => {
+      this.theme.aplicarDaEmpresa(this.auth.empresa(), this.auth.ehOptenAdmin());
+    });
   }
 
   ngOnInit() {
@@ -178,8 +265,64 @@ export class Shell implements OnInit, OnDestroy {
     this.idle.parar();
   }
 
+  sair() {
+    this.theme.resetar();
+    this.auth.logout();
+  }
+
   sairAcessoAssistido() {
+    this.theme.resetar();
     this.auth.encerrarAcessoAssistido().subscribe();
+  }
+
+  abrirPerfil() {
+    this.nomePerfil = this.auth.usuario()?.nome ?? '';
+    this.erroPerfil.set('');
+    this.okPerfil.set('');
+    this.perfilAberto.set(true);
+  }
+
+  salvarNomePerfil() {
+    this.salvandoPerfil.set(true); this.erroPerfil.set(''); this.okPerfil.set('');
+    this.http.patch<{ usuario: Usuario }>('/api/auth/perfil', { nome: this.nomePerfil }).subscribe({
+      next: (r) => {
+        this.auth.atualizarUsuario(r.usuario);
+        this.salvandoPerfil.set(false);
+        this.okPerfil.set('Nome atualizado com sucesso.');
+      },
+      error: (e) => { this.erroPerfil.set(mensagemErro(e)); this.salvandoPerfil.set(false); },
+    });
+  }
+
+  aoEscolherAvatar(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const arquivo = input.files?.[0];
+    input.value = '';
+    if (!arquivo) return;
+
+    this.enviandoAvatar.set(true); this.erroPerfil.set(''); this.okPerfil.set('');
+    const fd = new FormData();
+    fd.append('arquivo', arquivo);
+    this.http.post<{ usuario: Usuario }>('/api/auth/perfil/avatar', fd).subscribe({
+      next: (r) => {
+        this.auth.atualizarUsuario(r.usuario);
+        this.enviandoAvatar.set(false);
+        this.okPerfil.set('Foto de perfil atualizada!');
+      },
+      error: (e) => { this.erroPerfil.set(mensagemErro(e)); this.enviandoAvatar.set(false); },
+    });
+  }
+
+  removerAvatar() {
+    this.enviandoAvatar.set(true); this.erroPerfil.set(''); this.okPerfil.set('');
+    this.http.delete<{ usuario: Usuario }>('/api/auth/perfil/avatar').subscribe({
+      next: (r) => {
+        this.auth.atualizarUsuario(r.usuario);
+        this.enviandoAvatar.set(false);
+        this.okPerfil.set('Foto de perfil removida.');
+      },
+      error: (e) => { this.erroPerfil.set(mensagemErro(e)); this.enviandoAvatar.set(false); },
+    });
   }
 
   alternarTema() { this.escuro.update((v) => !v); }

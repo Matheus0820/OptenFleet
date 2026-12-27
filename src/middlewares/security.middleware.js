@@ -67,6 +67,7 @@ export const corsMiddleware = (req, res, next) => {
         res.setHeader('Access-Control-Allow-Credentials', 'true');
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,X-Request-Id');
+        res.setHeader('Access-Control-Expose-Headers', 'X-Opten-Codigo,X-Opten-Hash-Sha256,Content-Disposition');
         if (req.method === 'OPTIONS') return res.sendStatus(204);
         return next();
     }
@@ -123,4 +124,12 @@ export const rotasRateLimit = criarLimiter({
     limit: 20,
     skip: (req) => req.method !== 'POST',
     message: 'Limite de gerações de rotas atingido. Aguarde alguns minutos.',
+});
+
+// Proteção contra enumeração de códigos públicos de validação de relatórios: 30 req / 15 min por IP.
+export const validacaoRateLimit = criarLimiter({
+    prefix: 'validar',
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    message: 'Muitas consultas de validação. Aguarde alguns minutos e tente novamente.',
 });
