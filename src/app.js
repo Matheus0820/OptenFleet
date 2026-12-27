@@ -2,10 +2,19 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import { fileURLToPath } from 'url';
 import swaggerUi from 'swagger-ui-express';
 
+import { env } from './config/env.js';
+import { httpLogger } from './utils/logger.js';
+import {
+    corsMiddleware,
+    globalRateLimit,
+    loginRateLimit,
+    rotasRateLimit,
+    sanitizeNoSql,
+} from './middlewares/security.middleware.js';
 import { globalErrorHandler } from './middlewares/error.middleware.js';
 import swaggerSpec from './config/swagger.js';
 
@@ -23,17 +32,57 @@ const PUBLIC_DIR = path.join(__dirname, '../public'); // build do Angular (ver D
 const app = express();
 
 app.disable('x-powered-by');
-// Swagger UI usa scripts inline; o CSP restritivo fica por conta do front estático.
-app.use(helmet({ contentSecurityPolicy: false }));
+app.set('trust proxy', env.trustProxy);
+
+app.use(httpLogger);
+app.use(corsMiddleware);
+
+// Helmet com CSP restritivo na SPA; Swagger UI usa scripts inline e fica restrito fora de produção.
+const helmetSpa = helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'"],
+            styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+            fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+            imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+            connectSrc: ["'self'"],
+            objectSrc: ["'none'"],
+            frameAncestors: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+            upgradeInsecureRequests: env.isProd ? [] : null,
+        },
+    },
+});
+const helmetSwagger = helmet({ contentSecurityPolicy: false });
+
+app.use((req, res, next) => (req.path.startsWith('/api-docs') ? helmetSwagger(req, res, next) : helmetSpa(req, res, next)));
 app.use(express.json({ limit: '100kb' }));
+app.use(sanitizeNoSql);
 
-// Swagger UI
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+// Swagger UI (desabilitado em produção por padrão; habilite via SWAGGER_ENABLED=true apenas se necessário).
+app.use(
+    '/api-docs',
+    (req, res, next) => (env.swaggerEnabled ? next() : res.status(404).json({ message: 'Documentação indisponível neste ambiente.' })),
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec),
+);
 
-// Força bruta no login: 20 tentativas / 15 min por IP.
-app.use('/api/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+// Rate limiting em camadas.
+app.use('/api', globalRateLimit);
+app.use('/api/login', loginRateLimit);
+app.use('/api/rotas', rotasRateLimit);
 
-app.get('/api/saude', (req, res) => res.json({ status: 'ok' }));
+// Healthcheck real: valida conectividade com o MongoDB (200 ok / 503 degraded).
+app.get('/api/saude', (req, res) => {
+    const dbConectado = mongoose.connection.readyState === 1;
+    res.status(dbConectado ? 200 : 503).json({
+        status: dbConectado ? 'ok' : 'degraded',
+        database: dbConectado ? 'connected' : 'disconnected',
+    });
+});
+
 app.use('/api/colaboradores', routesColaboradores);
 app.use('/api/frota', routesFrota);
 app.use('/api/clientes', routesClientes);

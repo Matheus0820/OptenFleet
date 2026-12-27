@@ -1,5 +1,5 @@
 # Sobe o app (API + front + solver) e um MongoDB local.
-#   cp .env.example .env   # defina JWT_SECRET
+#   cp .env.example .env   # defina JWT_SECRET (>=32 caracteres em produção)
 #   docker compose up --build
 # Para usar MongoDB Atlas: defina MONGODB_URL no .env e rode `docker compose up --build app --no-deps`.
 services:
@@ -8,21 +8,34 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       MONGODB_URL: ${MONGODB_URL:-mongodb://mongo:27017}
       OSRM_URL: ${OSRM_URL-https://router.project-osrm.org}
       SOLVER_TIME_LIMIT: ${SOLVER_TIME_LIMIT:-10}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       DEPOT_NOME: ${DEPOT_NOME:-Depósito Opt.en}
       DEPOT_LAT: ${DEPOT_LAT:--5.843444}
       DEPOT_LNG: ${DEPOT_LNG:--35.199407}
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
     restart: unless-stopped
 
   mongo:
     image: mongo:7
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
 
 volumes:

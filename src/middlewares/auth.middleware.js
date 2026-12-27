@@ -17,7 +17,7 @@ export const authenticator = (req, res, next) => {
     }
 
     try {
-        req.usuario = jwt.verify(token, env.jwtSecret);
+        req.usuario = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
         next();
     } catch {
         return res.status(401).json({ message: 'Token inválido ou expirado' });

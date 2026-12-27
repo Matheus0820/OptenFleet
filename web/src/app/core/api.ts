@@ -8,6 +8,8 @@ export class Api {
   list<T>(recurso: string) { return this.http.get<T[]>(`/api/${recurso}`); }
   get<T>(caminho: string) { return this.http.get<T>(`/api/${caminho}`); }
   create<T>(recurso: string, corpo: unknown) { return this.http.post<T>(`/api/${recurso}`, corpo); }
+  update<T>(recurso: string, id: string, corpo: unknown) { return this.http.patch<T>(`/api/${recurso}/${id}`, corpo); }
+  replace<T>(recurso: string, id: string, corpo: unknown) { return this.http.put<T>(`/api/${recurso}/${id}`, corpo); }
   remove<T>(recurso: string, id: string) { return this.http.delete<T>(`/api/${recurso}/${id}`); }
 }
 

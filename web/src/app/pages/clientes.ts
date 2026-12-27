@@ -3,13 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { Cliente } from '../core/models';
-import { Alerta, Modal } from '../shared/ui';
+import { Alerta, ConfirmModal, Modal } from '../shared/ui';
 
 const vazio = () => ({ nome: '', tipoServico: 'Instalação', urlMaps: '', latitude: null, longitude: null, demanda: 1, tempoServicoMin: null, prazoDias: null, janelaInicio: 8, janelaFim: 17 });
 
 @Component({
   selector: 'app-clientes',
-  imports: [FormsModule, Alerta, Modal],
+  imports: [FormsModule, Alerta, Modal, ConfirmModal],
   template: `
     <div class="mb-6 flex items-center justify-between">
       <h2 class="text-lg font-bold text-gray-800 dark:text-white">Clientes a Atender</h2>
@@ -29,7 +29,18 @@ const vazio = () => ({ nome: '', tipoServico: 'Instalação', urlMaps: '', latit
               <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ c.tempoServicoMin }} min · demanda {{ c.demanda }}@if (c.prazoDias) { · prazo {{ c.prazoDias }}d }</td>
               <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ c.janelaInicio }}h–{{ c.janelaFim }}h</td>
               <td class="px-6 py-4"><a [href]="c.urlMaps" target="_blank" rel="noopener noreferrer" class="text-xs font-bold uppercase tracking-tighter text-blue-500 hover:underline dark:text-blue-400">Google Maps ↗</a></td>
-              @if (auth.ehGestor()) { <td class="px-6 py-4 text-center"><button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + c.nome" (click)="remover(c)"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button></td> }
+              @if (auth.ehGestor()) {
+                <td class="px-6 py-4 text-center">
+                  <div class="inline-flex items-center gap-1">
+                    <button class="p-2 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + c.nome" (click)="editar(c)">
+                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    </button>
+                    <button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + c.nome" (click)="pedirRemocao(c)">
+                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
+                    </button>
+                  </div>
+                </td>
+              }
             </tr>
           } @empty { <tr><td colspan="6" class="px-6 py-8 text-center text-gray-400">Nenhum cliente cadastrado.</td></tr> }
         </tbody>
@@ -37,7 +48,7 @@ const vazio = () => ({ nome: '', tipoServico: 'Instalação', urlMaps: '', latit
     </div>
 
     @if (aberto()) {
-      <app-modal titulo="Novo Cliente" (fechar)="aberto.set(false)">
+      <app-modal [titulo]="editandoId() ? 'Editar Cliente' : 'Novo Cliente'" (fechar)="aberto.set(false)">
         <form class="grid grid-cols-2 gap-4" (ngSubmit)="salvar()">
           <div class="col-span-2"><label class="label" for="nome">Nome</label><input id="nome" class="input" name="nome" [(ngModel)]="f.nome" required /></div>
           <div class="col-span-2"><label class="label" for="tipo">Tipo de serviço</label>
@@ -53,10 +64,18 @@ const vazio = () => ({ nome: '', tipoServico: 'Instalação', urlMaps: '', latit
           <div><label class="label" for="jf">Janela: fim (h)</label><input id="jf" class="input" type="number" min="1" max="24" name="jf" [(ngModel)]="f.janelaFim" /></div>
           <div class="col-span-2 space-y-3">
             <app-alerta [texto]="erroModal()" />
-            <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : 'Salvar cliente' }}</button>
+            <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : (editandoId() ? 'Atualizar cliente' : 'Salvar cliente') }}</button>
           </div>
         </form>
       </app-modal>
+    }
+
+    @if (alvoRemocao(); as c) {
+      <app-confirmar titulo="Remover cliente"
+                     [mensagem]="'Deseja remover o cliente ' + c.nome + '? Esta ação não pode ser desfeita.'"
+                     [carregando]="removendo()"
+                     (cancelar)="alvoRemocao.set(null)"
+                     (confirmar)="confirmarRemocao()" />
     }`,
 })
 export class Clientes {
@@ -65,25 +84,61 @@ export class Clientes {
   itens = signal<Cliente[]>([]);
   erro = signal(''); erroModal = signal('');
   aberto = signal(false); salvando = signal(false);
+  editandoId = signal<string | null>(null);
+  alvoRemocao = signal<Cliente | null>(null);
+  removendo = signal(false);
   f: any = vazio();
 
   constructor() { this.carregar(); }
 
   carregar() { this.api.list<Cliente>('clientes').subscribe({ next: (r) => this.itens.set(r), error: (e) => this.erro.set(mensagemErro(e)) }); }
-  abrir() { this.f = vazio(); this.erroModal.set(''); this.aberto.set(true); }
+
+  abrir() {
+    this.editandoId.set(null);
+    this.f = vazio();
+    this.erroModal.set('');
+    this.aberto.set(true);
+  }
+
+  editar(c: Cliente) {
+    this.editandoId.set(c.id);
+    this.f = {
+      nome: c.nome,
+      tipoServico: c.tipoServico,
+      urlMaps: c.urlMaps,
+      latitude: c.latitude,
+      longitude: c.longitude,
+      demanda: c.demanda,
+      tempoServicoMin: c.tempoServicoMin,
+      prazoDias: c.prazoDias ?? null,
+      janelaInicio: c.janelaInicio,
+      janelaFim: c.janelaFim,
+    };
+    this.erroModal.set('');
+    this.aberto.set(true);
+  }
 
   salvar() {
     this.salvando.set(true); this.erroModal.set('');
+    const id = this.editandoId();
     // Campos opcionais vazios não são enviados (a API aplica os padrões).
     const corpo = Object.fromEntries(Object.entries(this.f).filter(([, v]) => v !== null && v !== ''));
-    this.api.create('clientes', corpo).subscribe({
+    const req = id ? this.api.update('clientes', id, corpo) : this.api.create('clientes', corpo);
+    req.subscribe({
       next: () => { this.aberto.set(false); this.salvando.set(false); this.carregar(); },
       error: (e) => { this.erroModal.set(mensagemErro(e)); this.salvando.set(false); },
     });
   }
 
-  remover(c: Cliente) {
-    if (!confirm(`Remover o cliente ${c.nome}?`)) return;
-    this.api.remove('clientes', c.id).subscribe({ next: () => this.carregar(), error: (e) => this.erro.set(mensagemErro(e)) });
+  pedirRemocao(c: Cliente) { this.alvoRemocao.set(c); }
+
+  confirmarRemocao() {
+    const c = this.alvoRemocao();
+    if (!c) return;
+    this.removendo.set(true);
+    this.api.remove('clientes', c.id).subscribe({
+      next: () => { this.removendo.set(false); this.alvoRemocao.set(null); this.carregar(); },
+      error: (e) => { this.removendo.set(false); this.alvoRemocao.set(null); this.erro.set(mensagemErro(e)); },
+    });
   }
 }

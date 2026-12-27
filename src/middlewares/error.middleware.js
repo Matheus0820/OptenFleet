@@ -1,3 +1,5 @@
+import { logger } from '../utils/logger.js';
+
 const traduzir = (error) => {
     if (error.statusCode) return { status: error.statusCode, message: error.message };
     if (error.name === 'ValidationError') {
@@ -11,9 +13,11 @@ const traduzir = (error) => {
     return null;
 };
 
-export const globalErrorHandler = (error, req, res, next) => {
+export const globalErrorHandler = (error, req, res, _next) => {
     const conhecido = traduzir(error);
-    if (!conhecido) console.error('Erro inesperado:', error);
+    if (!conhecido) {
+        (req.log ?? logger).error({ err: error }, 'Erro inesperado');
+    }
 
     const status = conhecido?.status ?? 500;
     res.status(status).json({
