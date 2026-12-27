@@ -289,7 +289,12 @@ class FipeService {
         const marca = validarCodigo(marcaId, 'marcaId');
         const modelo = validarCodigo(modeloId, 'modeloId');
         const lista = await buscarJsonFipe(`/${tipo}/brands/${marca}/models/${modelo}/years`);
-        return Array.isArray(lista) ? lista.map((a) => ({ codigo: String(a.code), nome: a.name })) : [];
+        return Array.isArray(lista)
+            ? lista.map((a) => ({
+                codigo: String(a.code),
+                nome: String(a.name ?? '').replace(/^32000\b/, 'Zero KM'),
+            }))
+            : [];
     }
 
     static async obterFichaHibrida(tipoBruto, marcaId, modeloId, anoId) {
@@ -301,8 +306,8 @@ class FipeService {
         const detalhe = await buscarJsonFipe(`/${tipo}/brands/${marca}/models/${modelo}/years/${ano}`);
         const estimada = estimarFichaFipe(detalhe, tipo);
 
-        // Cruzamento inteligente com o catálogo oficial INMETRO PBEV (para carros/utilitários)
-        if (tipo === 'cars') {
+        // Cruzamento inteligente com o catálogo local (carros, utilitários e motos)
+        if (tipo === 'cars' || tipo === 'motorcycles') {
             const pbev = await CatalogoVeiculoService.buscarMatchParaFipe({
                 marca: estimada.marca,
                 modelo: estimada.modelo,
