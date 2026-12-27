@@ -21,6 +21,7 @@ const parseIso = (iso?: string | null): { ano: number; mes: number; dia: number 
   selector: 'app-date-picker',
   host: {
     class: 'relative block',
+    '[class.z-50]': 'aberto()',
     '(document:mousedown)': 'aoClicarFora($event)',
     '(document:keydown.escape)': 'fechar()',
   },
@@ -51,7 +52,7 @@ const parseIso = (iso?: string | null): { ano: number; mes: number; dia: number 
 
     @if (aberto()) {
       <div role="dialog" aria-label="Selecionar data"
-           class="animate-fadeIn absolute left-0 z-40 mt-1.5 w-72 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
+           class="absolute left-0 z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
         <!-- Cabeçalho: navegação + seletores de Mês e Ano -->
         <div class="mb-3 flex items-center justify-between gap-1">
           <button type="button" (click)="navegar(-1)" aria-label="Período anterior"
@@ -339,7 +340,7 @@ export class DatePickerPtBr {
             (cancel)="onCancel($event)"
             (pointerdown)="onPointerDown($event)"
             (pointerup)="onPointerUp($event)"
-            class="animate-fadeIn m-auto max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-[32px] border border-gray-100 bg-white p-7 text-gray-800 shadow-2xl sm:p-8 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
+            class="m-auto max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-[32px] border border-gray-100 bg-white p-6 text-gray-800 shadow-2xl sm:p-8 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
             [class.max-w-lg]="largura() === 'padrao'"
             [class.max-w-3xl]="largura() === 'largo'">
       <div class="mb-5 flex items-start justify-between gap-4">

@@ -68,7 +68,7 @@ type ModoAcesso = 'sem_login' | 'existente' | 'criar';
           @if (auth.temPermissao('usuarios:gerenciar') || auth.temPermissao('usuarios:ver')) {
             <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
               <p class="label mb-2">Acesso ao Sistema (Login)</p>
-              <div class="grid gap-2" [class]="auth.temPermissao('usuarios:gerenciar') && !jaTemLogin() ? 'grid-cols-3' : 'grid-cols-2'">
+              <div class="grid grid-cols-1 gap-2" [class]="auth.temPermissao('usuarios:gerenciar') && !jaTemLogin() ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
                 <button type="button" (click)="mudarModoAcesso('sem_login')"
                         class="rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors"
                         [class]="modoAcesso() === 'sem_login' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'">
@@ -195,7 +195,7 @@ type ModoAcesso = 'sem_login' | 'existente' | 'criar';
             <input id="nomeCol" class="input" name="nomeCol" [(ngModel)]="f.nome" required placeholder="Ex.: Marcos Silva" />
           </div>
 
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div><label class="label" for="fn">Função</label><select id="fn" class="input" name="fn" [(ngModel)]="f.funcao">@for (x of funcoes; track x) { <option>{{ x }}</option> }</select></div>
             <div><label class="label" for="hi">Início do expediente (h)</label><input id="hi" class="input" type="number" min="0" max="23" name="hi" [(ngModel)]="f.horaInicioExpediente" required /></div>
           </div>

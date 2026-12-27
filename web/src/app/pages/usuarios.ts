@@ -79,16 +79,16 @@ const agrupar = (lista: PermItem[]) => {
               <td class="px-6 py-4"><span class="badge">{{ rotuloPerfil(u.perfil) }}</span></td>
               <td class="px-6 py-4 text-xs">
                 @if (u.colaborador; as col) {
-                  <span class="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
+                  <span class="inline-flex whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
                     {{ col.funcao }} · {{ col.horaInicioExpediente }}h–{{ col.horaFimExpediente }}h
                   </span>
                 } @else {
-                  <span class="text-gray-400">Apenas escritório</span>
+                  <span class="whitespace-nowrap text-gray-400">Apenas escritório</span>
                 }
               </td>
               <td class="px-6 py-4 text-xs text-gray-500 dark:text-gray-400">{{ u.permissoes.length }} permissões</td>
               <td class="px-6 py-4">
-                <span class="rounded-full px-2.5 py-1 text-[10px] font-bold"
+                <span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
                       [class]="u.ativo !== false ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300'">
                   {{ u.ativo !== false ? 'Ativo' : 'Desativado' }}
                 </span>
@@ -295,7 +295,7 @@ const agrupar = (lista: PermItem[]) => {
                        name="buscaPerm"
                        [ngModel]="buscaPerm()"
                        (ngModelChange)="buscaPerm.set($event)"
-                       placeholder="Buscar permissão ou módulo (ex.: rotas, frota)…" />
+                       placeholder="Buscar permissão ou módulo…" />
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" (click)="selecionarTodas()"

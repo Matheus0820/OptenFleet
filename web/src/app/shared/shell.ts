@@ -64,8 +64,8 @@ const TEMA = 'opten.tema';
         </nav>
       </aside>
 
-      <main class="w-full max-w-full flex-1 p-6 md:p-12">
-        <header class="mb-10 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+      <main class="w-full max-w-full flex-1 p-4 sm:p-6 xl:p-10">
+        <header class="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div class="flex items-center gap-4">
             <button type="button" class="rounded-xl border border-gray-100 bg-white p-2 shadow-sm dark:border-gray-700 dark:bg-gray-800 lg:hidden" aria-label="Abrir menu" (click)="menuAberto.set(true)"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <div>

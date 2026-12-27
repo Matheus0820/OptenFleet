@@ -130,9 +130,11 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
                 <td class="px-6 py-4 text-xs text-gray-500 dark:text-gray-400">
                   {{ e.uso?.veiculos ?? 0 }}/{{ e.limites.maxVeiculos }} veíc · {{ e.uso?.usuarios ?? 0 }}/{{ e.limites.maxUsuarios }} usr · {{ e.uso?.rotasMes ?? 0 }}/{{ e.limites.maxRotasMes }} rotas
                 </td>
-                <td class="px-6 py-4 text-right space-x-2">
-                  <button type="button" class="rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300" (click)="abrirEditarEmpresa(e)">Editar</button>
-                  <button type="button" class="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600" (click)="acessoAssistido(e)">Acesso Assistido</button>
+                <td class="px-6 py-4 text-right">
+                  <div class="inline-flex items-center justify-end gap-2">
+                    <button type="button" class="whitespace-nowrap rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300" (click)="abrirEditarEmpresa(e)">Editar</button>
+                    <button type="button" class="whitespace-nowrap rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600" (click)="acessoAssistido(e)">Acesso Assistido</button>
+                  </div>
                 </td>
               </tr>
             } @empty { <tr><td colspan="5" class="px-6 py-8 text-center text-gray-400">Nenhuma empresa cadastrada.</td></tr> }
@@ -186,9 +188,9 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
               }
             </div>
             <form class="mt-4 space-y-2" (ngSubmit)="responderChamado()">
-              <div class="flex gap-2">
-                <input class="input flex-1" name="respAdmin" [(ngModel)]="respChamado" required placeholder="Responder ao cliente ou registrar nota interna…" />
-                <button class="btn-primary" type="submit" [disabled]="salvando()">Enviar</button>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <input class="input flex-1" name="respAdmin" [(ngModel)]="respChamado" required placeholder="Escreva sua resposta ou nota interna…" />
+                <button class="btn-primary w-full justify-center sm:w-auto" type="submit" [disabled]="salvando()">Enviar</button>
               </div>
               <label class="flex items-center gap-2 text-xs text-gray-500">
                 <input type="checkbox" name="notaInt" [(ngModel)]="notaInterna" class="accent-amber-500" />
@@ -273,9 +275,9 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
 
     <!-- 5. AUDITORIA COM BUSCA, FILTROS E MODAL DE DETALHES -->
     @if (aba() === 'auditoria') {
-      <div class="card mt-4 p-5 space-y-4">
-        <form class="grid grid-cols-1 gap-3 md:grid-cols-12" (ngSubmit)="carregarAuditoria()">
-          <div class="relative md:col-span-5">
+      <div class="card mt-4 p-4 sm:p-5 space-y-4">
+        <form class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12" (ngSubmit)="carregarAuditoria()">
+          <div class="relative sm:col-span-2 xl:col-span-5">
             <label class="label" for="audQ">Pesquisar</label>
             <div class="relative">
               <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -285,7 +287,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             </div>
           </div>
 
-          <div class="md:col-span-3">
+          <div class="xl:col-span-3">
             <label class="label" for="audAcao">Ação</label>
             <select id="audAcao" class="input py-2.5! text-xs" name="audAcao" [(ngModel)]="filtroAudit.acao" (ngModelChange)="carregarAuditoria()">
               <option value="">Todas as ações</option>
@@ -293,7 +295,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             </select>
           </div>
 
-          <div class="md:col-span-2">
+          <div class="xl:col-span-2">
             <label class="label" for="audRec">Recurso</label>
             <select id="audRec" class="input py-2.5! text-xs" name="audRec" [(ngModel)]="filtroAudit.recurso" (ngModelChange)="carregarAuditoria()">
               <option value="">Todos</option>
@@ -301,7 +303,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             </select>
           </div>
 
-          <div class="md:col-span-2">
+          <div class="xl:col-span-2">
             <label class="label" for="audEsc">Escopo</label>
             <select id="audEsc" class="input py-2.5! text-xs" name="audEsc" [(ngModel)]="filtroAudit.escopo" (ngModelChange)="carregarAuditoria()">
               <option value="">Todos</option>
@@ -311,7 +313,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             </select>
           </div>
 
-          <div class="md:col-span-3">
+          <div class="xl:col-span-3">
             <label class="label" for="audDe">Data inicial (De)</label>
             <app-date-picker inputId="audDe"
                              placeholder="Selecionar data inicial"
@@ -320,7 +322,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
                              (valorChange)="alterarDataAudit('de', $event)" />
           </div>
 
-          <div class="md:col-span-3">
+          <div class="xl:col-span-3">
             <label class="label" for="audAte">Data final (Até)</label>
             <app-date-picker inputId="audAte"
                              placeholder="Selecionar data final"
@@ -329,21 +331,21 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
                              (valorChange)="alterarDataAudit('ate', $event)" />
           </div>
 
-          <div class="flex items-end md:col-span-3">
+          <div class="flex items-end xl:col-span-3">
             <label class="flex w-full cursor-pointer items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
               <input type="checkbox" name="audImp" [(ngModel)]="filtroAudit.somenteAssistido" (ngModelChange)="carregarAuditoria()" class="accent-amber-500" />
               <span class="truncate">Somente Acesso Assistido</span>
             </label>
           </div>
 
-          <div class="flex items-end justify-end gap-2 md:col-span-3">
+          <div class="flex items-end justify-end gap-2 xl:col-span-3">
             @if (temFiltroAuditAtivo()) {
               <button type="button" (click)="limparFiltrosAudit()"
                       class="whitespace-nowrap rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-bold text-gray-500 transition-colors hover:border-red-300 hover:text-red-500 dark:border-gray-700 dark:text-gray-300">
                 Limpar filtros
               </button>
             }
-            <button type="submit" class="btn-primary py-2.5! text-xs" [disabled]="carregandoAudit()">Pesquisar</button>
+            <button type="submit" class="btn-primary w-full justify-center py-2.5! text-xs sm:w-auto" [disabled]="carregandoAudit()">Pesquisar</button>
           </div>
         </form>
 
@@ -382,7 +384,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
                   </div>
                 </td>
                 <td class="px-6 py-3.5">
-                  <span class="inline-block rounded-lg px-2.5 py-1 text-[11px] font-bold" [title]="l.acao" [class]="classeAcao(l.acao)">
+                  <span class="inline-flex whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-bold" [title]="l.acao" [class]="classeAcao(l.acao)">
                     {{ rotuloAcao(l.acao) }}
                   </span>
                 </td>
@@ -490,8 +492,8 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
     <!-- MODAL CRIAR / EDITAR EMPRESA -->
     @if (modalEmp()) {
       <app-modal [titulo]="editEmpId() ? 'Editar Empresa e Plano' : 'Cadastrar Nova Empresa'" (fechar)="modalEmp.set(false)">
-        <form class="grid grid-cols-2 gap-4" (ngSubmit)="salvarEmpresa()">
-          <div class="col-span-2"><label class="label" for="enf">Nome fantasia</label><input id="enf" class="input" name="enf" [(ngModel)]="fe.nomeFantasia" required /></div>
+        <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" (ngSubmit)="salvarEmpresa()">
+          <div class="sm:col-span-2"><label class="label" for="enf">Nome fantasia</label><input id="enf" class="input" name="enf" [(ngModel)]="fe.nomeFantasia" required /></div>
           <div><label class="label" for="ecnpj">CNPJ</label><input id="ecnpj" class="input" name="ecnpj" [(ngModel)]="fe.cnpj" /></div>
           <div>
             <label class="label" for="epl">Plano</label>
@@ -506,13 +508,13 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
           <div><label class="label" for="emr">Máx. rotas/mês</label><input id="emr" class="input" type="number" min="1" name="emr" [(ngModel)]="fe.maxRotasMes" /></div>
 
           @if (!editEmpId()) {
-            <div class="col-span-2 border-t border-gray-100 pt-3 dark:border-gray-800"><p class="label">Administrador inicial (opcional)</p></div>
-            <div class="col-span-2"><label class="label" for="ean">Nome</label><input id="ean" class="input" name="ean" [(ngModel)]="fe.adminNome" /></div>
+            <div class="border-t border-gray-100 pt-3 sm:col-span-2 dark:border-gray-800"><p class="label">Administrador inicial (opcional)</p></div>
+            <div class="sm:col-span-2"><label class="label" for="ean">Nome</label><input id="ean" class="input" name="ean" [(ngModel)]="fe.adminNome" /></div>
             <div><label class="label" for="eae">E-mail</label><input id="eae" class="input" type="email" name="eae" [(ngModel)]="fe.adminEmail" /></div>
             <div><label class="label" for="eas">Senha</label><input id="eas" class="input" type="password" name="eas" [(ngModel)]="fe.adminSenha" /></div>
           }
 
-          <div class="col-span-2 space-y-3">
+          <div class="space-y-3 sm:col-span-2">
             <app-alerta [texto]="erroModal()" />
             <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : 'Salvar empresa' }}</button>
           </div>
