@@ -20,6 +20,8 @@ import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service
 import { detectarPropulsaoFipe, estimarFichaFipe } from '../src/services/fipe.service.js';
 import { fatorTransitoPorHorario } from '../src/services/routing-provider.service.js';
 import { estimarEtaSegundos } from '../src/services/rota-queue.service.js';
+import { gerarCsvParadas, gerarGpxRota, gerarTrechosGoogleMaps, montarTextoWhatsApp, urlAppleMaps, urlWaze } from '../src/services/exportacao-rota.service.js';
+import { hashDriverToken } from '../src/services/driver.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -215,4 +217,33 @@ test('Fase 4 trânsito por horário e estimativa de ETA na fila de rotas', () =>
     const etaPequeno = estimarEtaSegundos({ numClientes: 5, numDias: 1, timeLimit: 10 });
     const etaGrande = estimarEtaSegundos({ numClientes: 40, numDias: 22, timeLimit: 20 });
     assert.ok(etaPequeno >= 3 && etaGrande > etaPequeno);
+});
+
+test('Fase 5 exportação multi-plataforma: Google Maps em trechos (>9 paradas), Waze/Apple, CSV, GPX e hash Magic Link', () => {
+    const dep = { nome: 'Base Solar', latitude: -5.84, longitude: -35.20 };
+    const paradas12 = Array.from({ length: 12 }, (_, i) => ({
+        nome: `Cliente ${i + 1}`, tipoServico: 'Instalação', latitude: -5.84 - i * 0.002, longitude: -35.20 - i * 0.002,
+        chegada: '09:00', saida: '10:00', statusExecucao: 'PENDENTE',
+    }));
+
+    const trechos = gerarTrechosGoogleMaps(dep, paradas12);
+    assert.equal(trechos.length, 2);
+    assert.match(trechos[0].rotulo, /1–9/);
+    assert.match(trechos[1].rotulo, /10–12/);
+    assert.ok(urlWaze(-5.84, -35.2).includes('waze.com/ul'));
+    assert.ok(urlAppleMaps(-5.84, -35.2).includes('maps.apple.com'));
+
+    const rotaMock = { nome: 'Rota A1', deposito: dep, dias: [{ dia: 1, data: '2026-12-28', modelo: 'Kangoo', placa: 'ELV1E26', distanciaKm: 12, equipe: [], paradas: paradas12.slice(0, 2) }] };
+    const csv = gerarCsvParadas(rotaMock, 0);
+    assert.ok(csv.startsWith('\uFEFFordem,nome,tipo_servico'));
+    assert.ok(csv.includes('Cliente 1') && csv.includes('waze.com'));
+
+    const gpx = gerarGpxRota(rotaMock, 0, [[-5.84, -35.2], [-5.842, -35.202]]);
+    assert.ok(gpx.includes('<gpx version="1.1"') && gpx.includes('<wpt ') && gpx.includes('<trkpt '));
+
+    const wpp = montarTextoWhatsApp({ empresaNome: 'Solar RN', rota: rotaMock, dia: rotaMock.dias[0], magicLinkUrl: 'https://app.opten.com/campo/abc' });
+    assert.ok(wpp.includes('Solar RN') && wpp.includes('https://app.opten.com/campo/abc'));
+
+    const hash = hashDriverToken('a'.repeat(64));
+    assert.equal(hash.length, 64);
 });

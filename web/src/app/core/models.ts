@@ -260,14 +260,24 @@ export interface Cliente {
   janelaFim: number;
 }
 
+export type StatusParadaCampo = 'PENDENTE' | 'EM_ATENDIMENTO' | 'CONCLUIDA' | 'NAO_ATENDIDA';
+export type StatusDiaCampo = 'PLANEJADA' | 'EM_ANDAMENTO' | 'CONCLUIDA';
+
 export interface Parada {
   cliente: string;
   nome: string;
   tipoServico: string;
   corServico?: string;
+  latitude?: number;
+  longitude?: number;
   chegada: string;
   saida: string;
   urlMaps: string;
+  statusExecucao?: StatusParadaCampo;
+  checkinEm?: string | null;
+  checkoutEm?: string | null;
+  observacaoCampo?: string;
+  motivoNaoAtendimento?: string;
 }
 
 export interface MembroEquipeRota {
@@ -300,6 +310,9 @@ export interface DiaRota {
   custoTotalReais?: number;
   equipe?: MembroEquipeRota[];
   avisosEquipe?: string[];
+  statusExecucao?: StatusDiaCampo;
+  iniciadaEm?: string | null;
+  finalizadaEm?: string | null;
   mapsUrl: string;
   paradas: Parada[];
 }
@@ -332,6 +345,7 @@ export interface Rota {
   nome: string;
   horizonte: Horizonte;
   dataInicio: string;
+  deposito?: { nome: string; latitude: number; longitude: number };
   status?: StatusRota;
   progressoPct?: number;
   etapaAtual?: string;
@@ -343,6 +357,57 @@ export interface Rota {
   resumo: ResumoRota;
   dias?: DiaRota[];
   naoAtendidos?: { cliente: string; nome: string; motivo: string }[];
+}
+
+export interface MagicLinkResposta {
+  token: string;
+  urlCampo: string;
+  urlWhatsApp: string;
+  textoWhatsApp: string;
+  expiraEm: string;
+}
+
+export interface DriverParada {
+  indice: number;
+  cliente: string;
+  nome: string;
+  tipoServico: string;
+  corServico: string;
+  latitude: number;
+  longitude: number;
+  chegada: string;
+  saida: string;
+  statusExecucao: StatusParadaCampo;
+  checkinEm: string | null;
+  checkoutEm: string | null;
+  observacaoCampo: string;
+  motivoNaoAtendimento: string;
+  links: { waze: string; googleMaps: string; appleMaps: string };
+}
+
+export interface DriverRoteiroResposta {
+  empresa: { nomeFantasia: string; corPrimaria: string; corSecundaria: string; logoUrl: string | null };
+  rota: { id: string; nome: string; horizonte: string; deposito?: { nome: string; latitude: number; longitude: number } };
+  diaIdx: number;
+  dia: {
+    dia: number;
+    data: string;
+    modelo: string;
+    placa: string;
+    propulsao: Propulsao;
+    distanciaKm: number;
+    tempoMin: number;
+    margemImprevistoMin: number;
+    tempoDebitadoMin: number;
+    statusExecucao: StatusDiaCampo;
+    iniciadaEm: string | null;
+    finalizadaEm: string | null;
+    equipe: MembroEquipeRota[];
+    trechosGoogleMaps: { trecho: number; rotulo: string; url: string }[];
+  };
+  progresso: { total: number; concluidas: number; naoAtendidas: number; finalizadas: number; pct: number; indiceAtual: number | null };
+  paradas: DriverParada[];
+  expiraEm: string;
 }
 
 export interface CandidatoRealocacao {

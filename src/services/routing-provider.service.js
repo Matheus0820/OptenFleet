@@ -178,6 +178,43 @@ class RoutingProviderService {
         cacheMatrizes.set(chave, { dados: resultado, expiraEm: Date.now() + CACHE_TTL_MS });
         return { ...resultado, doCache: false, fatorTransito, alertasVia };
     }
+
+    // Retorna polilinha real das vias ([[lat, lng], ...]) para desenhar no mapa interativo (OSRM com cache e fallback direto).
+    static async obterGeometriaTrecho(pontos = []) {
+        if (!Array.isArray(pontos) || pontos.length < 2) {
+            return { fonte: 'direta', coordenadas: [] };
+        }
+        const assinatura = pontos.map((p) => `${Number(p.lat).toFixed(5)},${Number(p.lng).toFixed(5)}`).join('|');
+        const chave = `geom:${crypto.createHash('sha1').update(assinatura).digest('hex')}`;
+        const emCache = cacheMatrizes.get(chave);
+        if (emCache && emCache.expiraEm > Date.now()) return emCache.dados;
+
+        const fallback = {
+            fonte: 'direta',
+            coordenadas: pontos.map((p) => [Number(p.lat), Number(p.lng)]),
+        };
+
+        if (!env.osrmUrl) return fallback;
+
+        try {
+            const path = pontos.map((p) => `${p.lng},${p.lat}`).join(';');
+            const url = `${env.osrmUrl.replace(/\/+$/, '')}/route/v1/driving/${path}?overview=full&geometries=geojson`;
+            const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+            if (!resp.ok) throw new Error(`OSRM route HTTP ${resp.status}`);
+            const data = await resp.json();
+            const coordsGeo = data?.routes?.[0]?.geometry?.coordinates;
+            if (!Array.isArray(coordsGeo) || coordsGeo.length < 2) throw new Error('Sem geometria');
+            const resultado = {
+                fonte: 'osrm',
+                coordenadas: coordsGeo.map(([lng, lat]) => [lat, lng]),
+            };
+            if (cacheMatrizes.size > 150) cacheMatrizes.delete(cacheMatrizes.keys().next().value);
+            cacheMatrizes.set(chave, { dados: resultado, expiraEm: Date.now() + CACHE_TTL_MS });
+            return resultado;
+        } catch {
+            return fallback;
+        }
+    }
 }
 
 export default RoutingProviderService;
