@@ -1,22 +1,65 @@
-import { Component, input, output } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, input, output, viewChild } from '@angular/core';
+
+let modalIdSeq = 0;
 
 @Component({
   selector: 'app-modal',
   template: `
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" (click)="fechar.emit()">
-      <div class="animate-fadeIn max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[32px] bg-white p-8 shadow-2xl dark:bg-gray-900"
-           role="dialog" aria-modal="true" [attr.aria-label]="titulo()" (click)="$event.stopPropagation()">
-        <div class="mb-6 flex items-center justify-between">
-          <h3 class="text-lg font-bold text-gray-800 dark:text-white">{{ titulo() }}</h3>
-          <button type="button" class="text-gray-400 hover:text-gray-600" aria-label="Fechar" (click)="fechar.emit()"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
-        </div>
-        <ng-content />
+    <dialog #dlg
+            closedby="any"
+            [attr.aria-labelledby]="titleId"
+            (cancel)="onCancel($event)"
+            (pointerdown)="onPointerDown($event)"
+            (pointerup)="onPointerUp($event)"
+            class="animate-fadeIn m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-[32px] border border-gray-100 bg-white p-8 text-gray-800 shadow-2xl dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100">
+      <div class="mb-6 flex items-center justify-between">
+        <h1 [id]="titleId" class="text-lg font-bold text-gray-800 dark:text-white">{{ titulo() }}</h1>
+        <button type="button" class="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200" aria-label="Fechar" (click)="fechar.emit()">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
+        </button>
       </div>
-    </div>`,
+      <ng-content />
+    </dialog>`,
 })
-export class Modal {
+export class Modal implements AfterViewInit, OnDestroy {
   titulo = input.required<string>();
   fechar = output<void>();
+  private dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
+  readonly titleId = `opten-modal-title-${++modalIdSeq}`;
+  private pressedOutside = false;
+
+  ngAfterViewInit() {
+    const el = this.dlg()?.nativeElement;
+    if (el && !el.open) el.showModal();
+  }
+
+  ngOnDestroy() {
+    const el = this.dlg()?.nativeElement;
+    if (el?.open) el.close();
+  }
+
+  onCancel(ev: Event) {
+    ev.preventDefault();
+    this.fechar.emit();
+  }
+
+  private isOutside(ev: PointerEvent, el: HTMLDialogElement) {
+    const r = el.getBoundingClientRect();
+    return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+  }
+
+  onPointerDown(ev: PointerEvent) {
+    const el = this.dlg()?.nativeElement;
+    this.pressedOutside = Boolean(el && this.isOutside(ev, el));
+  }
+
+  onPointerUp(ev: PointerEvent) {
+    const el = this.dlg()?.nativeElement;
+    if (el && this.pressedOutside && this.isOutside(ev, el)) {
+      this.fechar.emit();
+    }
+    this.pressedOutside = false;
+  }
 }
 
 @Component({
@@ -27,6 +70,7 @@ export class Modal {
       <p class="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{{ mensagem() }}</p>
       <div class="mt-6 flex justify-end gap-3">
         <button type="button"
+                autofocus
                 class="rounded-2xl border border-gray-200 px-5 py-2.5 text-xs font-bold text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                 [disabled]="carregando()" (click)="cancelar.emit()">
           Cancelar

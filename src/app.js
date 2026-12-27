@@ -39,11 +39,14 @@ app.use(corsMiddleware);
 
 // Helmet com CSP restritivo na SPA; Swagger UI usa scripts inline e fica restrito fora de produção.
 const helmetSpa = helmet({
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     contentSecurityPolicy: {
         directives: {
             defaultSrc: ["'self'"],
             scriptSrc: ["'self'"],
             styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+            styleSrcElem: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
             fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
             imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
             connectSrc: ["'self'"],
@@ -57,7 +60,10 @@ const helmetSpa = helmet({
 });
 const helmetSwagger = helmet({ contentSecurityPolicy: false });
 
-app.use((req, res, next) => (req.path.startsWith('/api-docs') ? helmetSwagger(req, res, next) : helmetSpa(req, res, next)));
+app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+    return req.path.startsWith('/api-docs') ? helmetSwagger(req, res, next) : helmetSpa(req, res, next);
+});
 app.use(express.json({ limit: '100kb' }));
 app.use(sanitizeNoSql);
 

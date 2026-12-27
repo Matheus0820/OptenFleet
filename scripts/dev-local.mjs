@@ -11,6 +11,7 @@ if (process.env.NODE_ENV === 'production') {
 
 const mongod = await MongoMemoryServer.create({
     binary: { version: process.env.MONGOMS_VERSION || '7.0.14' },
+    instance: { launchTimeout: 60_000 },
 });
 process.env.MONGODB_URL = mongod.getUri();
 process.env.JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
