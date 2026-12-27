@@ -11,9 +11,14 @@ let modalIdSeq = 0;
             (cancel)="onCancel($event)"
             (pointerdown)="onPointerDown($event)"
             (pointerup)="onPointerUp($event)"
-            class="animate-fadeIn m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-[32px] border border-gray-100 bg-white p-8 text-gray-800 shadow-2xl dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100">
-      <div class="mb-6 flex items-center justify-between">
-        <h1 [id]="titleId" class="text-lg font-bold text-gray-800 dark:text-white">{{ titulo() }}</h1>
+            class="animate-fadeIn m-auto max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-[32px] border border-gray-100 bg-white p-7 text-gray-800 shadow-2xl sm:p-8 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
+            [class.max-w-lg]="largura() === 'padrao'"
+            [class.max-w-3xl]="largura() === 'largo'">
+      <div class="mb-5 flex items-start justify-between gap-4">
+        <div>
+          <h1 [id]="titleId" class="text-lg font-bold text-gray-800 dark:text-white">{{ titulo() }}</h1>
+          @if (subtitulo()) { <p class="mt-0.5 text-xs text-gray-400">{{ subtitulo() }}</p> }
+        </div>
         <button type="button" class="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200" aria-label="Fechar" (click)="fechar.emit()">
           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
         </button>
@@ -23,6 +28,8 @@ let modalIdSeq = 0;
 })
 export class Modal implements AfterViewInit, OnDestroy {
   titulo = input.required<string>();
+  subtitulo = input('');
+  largura = input<'padrao' | 'largo'>('padrao');
   fechar = output<void>();
   private dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
   readonly titleId = `opten-modal-title-${++modalIdSeq}`;
