@@ -12,6 +12,10 @@ router.use(authenticator, tenantGuard());
 
 router.get('/', requirePermission('rotas:ver'), RotaController.findAll);
 router.post('/', requirePermission('rotas:gerar'), validatorRotas, verificarErros, RotaController.gerar);
+router.get('/:id/status', requirePermission('rotas:ver'), RotaController.status);
+router.get('/:id/eventos', requirePermission('rotas:ver'), RotaController.eventos);
+router.get('/:id/dias/:diaIdx/sugestoes-equipe', requirePermission('rotas:gerar'), RotaController.sugestoesEquipe);
+router.patch('/:id/dias/:diaIdx/equipe', requirePermission('rotas:gerar'), RotaController.realocarEquipe);
 router.get('/:id', requirePermission('rotas:ver'), RotaController.findById);
 router.delete('/:id', requirePermission('rotas:excluir'), RotaController.delete);
 

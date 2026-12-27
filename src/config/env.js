@@ -42,6 +42,8 @@ export const env = {
     get solverTimeLimit() { return Number(process.env.SOLVER_TIME_LIMIT) || 10; },
     // Servidor OSRM para matriz de distância/tempo. Vazio = usa estimativa haversine.
     get osrmUrl() { return process.env.OSRM_URL ?? 'https://router.project-osrm.org'; },
+    get hereApiKey() { return (process.env.HERE_API_KEY || '').trim(); },
+    get valhallaUrl() { return (process.env.VALHALLA_URL || '').trim(); },
     get trustProxy() { return parseTrustProxy(process.env.TRUST_PROXY, this.isProd); },
     get corsOrigins() {
         return (process.env.CORS_ORIGINS || '')
