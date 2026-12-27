@@ -316,7 +316,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
           <div class="xl:col-span-3">
             <label class="label" for="audDe">Data inicial (De)</label>
             <app-date-picker inputId="audDe"
-                             placeholder="Selecionar data inicial"
+                             placeholder="dd/mm/aaaa"
                              [valor]="filtroAudit.de"
                              [max]="filtroAudit.ate"
                              (valorChange)="alterarDataAudit('de', $event)" />
@@ -325,7 +325,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
           <div class="xl:col-span-3">
             <label class="label" for="audAte">Data final (Até)</label>
             <app-date-picker inputId="audAte"
-                             placeholder="Selecionar data final"
+                             placeholder="dd/mm/aaaa"
                              [valor]="filtroAudit.ate"
                              [min]="filtroAudit.de"
                              (valorChange)="alterarDataAudit('ate', $event)" />

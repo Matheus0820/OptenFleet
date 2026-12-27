@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 
 let modalIdSeq = 0;
 
@@ -16,6 +16,21 @@ const parseIso = (iso?: string | null): { ano: number; mes: number; dia: number 
   const [a, m, d] = iso.split('-').map(Number);
   return { ano: a, mes: m - 1, dia: d };
 };
+const formatarBr = (iso?: string | null) => {
+  const p = parseIso(iso);
+  return p ? `${pad2(p.dia)}/${pad2(p.mes + 1)}/${p.ano}` : '';
+};
+const parseBrParaIso = (texto: string): string | null => {
+  const m = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  const dia = Number(m[1]);
+  const mes = Number(m[2]) - 1;
+  const ano = Number(m[3]);
+  if (ano < 1900 || ano > 2100 || mes < 0 || mes > 11 || dia < 1 || dia > 31) return null;
+  const dt = new Date(ano, mes, dia);
+  if (dt.getFullYear() !== ano || dt.getMonth() !== mes || dt.getDate() !== dia) return null;
+  return paraIso(ano, mes, dia);
+};
 
 @Component({
   selector: 'app-date-picker',
@@ -26,32 +41,46 @@ const parseIso = (iso?: string | null): { ano: number; mes: number; dia: number 
     '(document:keydown.escape)': 'fechar()',
   },
   template: `
-    <button type="button"
-            [id]="inputId()"
-            (click)="alternar()"
-            [attr.aria-expanded]="aberto()"
-            aria-haspopup="dialog"
-            class="input flex w-full items-center justify-between gap-2 py-2.5! text-left text-xs">
-      <span class="flex min-w-0 items-center gap-2">
-        <svg class="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <div class="input flex w-full items-center gap-1.5 py-2! pl-2.5! pr-2! text-xs"
+         [class]="dataInvalida() ? 'border-red-400! focus-within:ring-red-200!' : 'focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-200'">
+      <button type="button"
+              (click)="alternar()"
+              [attr.aria-expanded]="aberto()"
+              aria-haspopup="dialog"
+              aria-label="Abrir calendário"
+              title="Abrir calendário"
+              class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-emerald-600 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/40">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
         </svg>
-        <span class="truncate" [class]="valorFormatado() ? 'font-semibold text-gray-800 dark:text-white' : 'text-gray-400'">
-          {{ valorFormatado() || placeholder() }}
-        </span>
-      </span>
-      @if (valor()) {
-        <span role="button" tabindex="0" aria-label="Limpar data"
-              (click)="limpar($event)"
-              (keydown.enter)="limpar($event)"
-              class="rounded-md p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-red-500 dark:hover:bg-gray-800">
+      </button>
+
+      <input type="text"
+             inputmode="numeric"
+             autocomplete="off"
+             maxlength="10"
+             [id]="inputId()"
+             [value]="textoInput()"
+             [placeholder]="placeholder()"
+             (focus)="abrirCalendario()"
+             (input)="aoDigitar($event)"
+             (blur)="aoSairDoCampo()"
+             (keydown)="aoTeclar($event)"
+             class="w-full min-w-0 bg-transparent text-xs font-semibold text-gray-800 outline-none placeholder:font-normal placeholder:text-gray-400 dark:text-white" />
+
+      @if (textoInput() || valor()) {
+        <button type="button"
+                aria-label="Limpar data"
+                (mousedown)="$event.preventDefault(); limpar($event)"
+                class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-red-500 dark:hover:bg-gray-800">
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </span>
+        </button>
       }
-    </button>
+    </div>
 
     @if (aberto()) {
       <div role="dialog" aria-label="Selecionar data"
+           (mousedown)="$event.preventDefault()"
            class="absolute left-0 z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
         <!-- Cabeçalho: navegação + seletores de Mês e Ano -->
         <div class="mb-3 flex items-center justify-between gap-1">
@@ -162,7 +191,7 @@ const parseIso = (iso?: string | null): { ano: number; mes: number; dia: number 
                 Voltar aos dias
               </button>
             }
-            @if (valor()) {
+            @if (valor() || textoInput()) {
               <button type="button" (click)="limpar($event)"
                       class="rounded-lg px-2 py-1 text-[11px] font-bold text-gray-400 transition-colors hover:text-red-500">
                 Limpar
@@ -177,7 +206,7 @@ export class DatePickerPtBr {
   private hostEl = inject(ElementRef<HTMLElement>);
 
   valor = input<string>('');
-  placeholder = input('Selecionar data');
+  placeholder = input('dd/mm/aaaa');
   inputId = input('');
   min = input('');
   max = input('');
@@ -196,17 +225,22 @@ export class DatePickerPtBr {
   anoVisivel = signal(this.anoAtual);
   mesVisivel = signal(this.mesAtual);
   inicioBlocoAnos = signal(this.anoAtual - 5);
+  textoInput = signal('');
+  dataInvalida = signal(false);
 
   nomeMesVisivel = computed(() => MESES_COMPLETOS[this.mesVisivel()]);
   anoSelecionado = computed(() => parseIso(this.valor())?.ano ?? null);
   mesSelecionado = computed(() => parseIso(this.valor())?.mes ?? null);
 
-  valorFormatado = computed(() => {
-    const p = parseIso(this.valor());
-    return p ? `${pad2(p.dia)}/${pad2(p.mes + 1)}/${p.ano}` : '';
-  });
-
   listaAnos = computed(() => Array.from({ length: 12 }, (_, i) => this.inicioBlocoAnos() + i));
+
+  constructor() {
+    effect(() => {
+      const iso = this.valor();
+      this.textoInput.set(formatarBr(iso));
+      this.dataInvalida.set(false);
+    });
+  }
 
   gradeDias = computed(() => {
     const ano = this.anoVisivel();
@@ -219,7 +253,6 @@ export class DatePickerPtBr {
 
     const celulas: { dia: number; iso: string; mesAtual: boolean; ehHoje: boolean; desabilitado: boolean }[] = [];
 
-    // Dias finais do mês anterior
     const anoAnt = mes === 0 ? ano - 1 : ano;
     const mesAnt = mes === 0 ? 11 : mes - 1;
     for (let i = primeiroDiaSemana - 1; i >= 0; i--) {
@@ -231,7 +264,6 @@ export class DatePickerPtBr {
       });
     }
 
-    // Dias do mês atual
     for (let dia = 1; dia <= diasNoMes; dia++) {
       const iso = paraIso(ano, mes, dia);
       celulas.push({
@@ -240,7 +272,6 @@ export class DatePickerPtBr {
       });
     }
 
-    // Dias iniciais do próximo mês (completa 42 células)
     const anoProx = mes === 11 ? ano + 1 : ano;
     const mesProx = mes === 11 ? 0 : mes + 1;
     let diaProx = 1;
@@ -256,11 +287,8 @@ export class DatePickerPtBr {
     return celulas;
   });
 
-  alternar() {
-    if (this.aberto()) {
-      this.fechar();
-      return;
-    }
+  abrirCalendario() {
+    if (this.aberto()) return;
     const p = parseIso(this.valor());
     this.anoVisivel.set(p?.ano ?? this.anoAtual);
     this.mesVisivel.set(p?.mes ?? this.mesAtual);
@@ -269,12 +297,85 @@ export class DatePickerPtBr {
     this.aberto.set(true);
   }
 
+  alternar() {
+    if (this.aberto()) {
+      this.fechar();
+    } else {
+      this.abrirCalendario();
+    }
+  }
+
   fechar() {
     this.aberto.set(false);
   }
 
   aoClicarFora(ev: MouseEvent) {
     if (this.aberto() && !this.hostEl.nativeElement.contains(ev.target as Node)) {
+      this.aberto.set(false);
+    }
+  }
+
+  aoDigitar(ev: Event) {
+    const inputEl = ev.target as HTMLInputElement;
+    const digitos = inputEl.value.replace(/\D/g, '').slice(0, 8);
+    let mascarado = digitos;
+    if (digitos.length > 4) {
+      mascarado = `${digitos.slice(0, 2)}/${digitos.slice(2, 4)}/${digitos.slice(4)}`;
+    } else if (digitos.length > 2) {
+      mascarado = `${digitos.slice(0, 2)}/${digitos.slice(2)}`;
+    }
+    this.textoInput.set(mascarado);
+    inputEl.value = mascarado;
+
+    if (!digitos.length) {
+      this.dataInvalida.set(false);
+      if (this.valor()) this.valorChange.emit('');
+      return;
+    }
+
+    if (digitos.length === 8) {
+      const iso = parseBrParaIso(mascarado);
+      const minIso = this.min();
+      const maxIso = this.max();
+      const foraDoIntervalo = Boolean(iso && ((minIso && iso < minIso) || (maxIso && iso > maxIso)));
+      if (iso && !foraDoIntervalo) {
+        this.dataInvalida.set(false);
+        const p = parseIso(iso)!;
+        this.anoVisivel.set(p.ano);
+        this.mesVisivel.set(p.mes);
+        this.visao.set('dias');
+        if (iso !== this.valor()) this.valorChange.emit(iso);
+      } else {
+        this.dataInvalida.set(true);
+      }
+    } else {
+      this.dataInvalida.set(false);
+    }
+  }
+
+  aoSairDoCampo() {
+    const texto = this.textoInput().trim();
+    if (!texto) {
+      this.dataInvalida.set(false);
+      if (this.valor()) this.valorChange.emit('');
+      return;
+    }
+    const iso = parseBrParaIso(texto);
+    const minIso = this.min();
+    const maxIso = this.max();
+    const valido = Boolean(iso && (!minIso || iso >= minIso) && (!maxIso || iso <= maxIso));
+    if (!valido) {
+      this.textoInput.set(formatarBr(this.valor()));
+      this.dataInvalida.set(false);
+    }
+  }
+
+  aoTeclar(ev: KeyboardEvent) {
+    if (ev.key === 'ArrowDown' && !this.aberto()) {
+      ev.preventDefault();
+      this.abrirCalendario();
+    } else if (ev.key === 'Enter') {
+      this.aoSairDoCampo();
       this.aberto.set(false);
     }
   }
@@ -310,6 +411,8 @@ export class DatePickerPtBr {
   }
 
   escolherDia(iso: string) {
+    this.textoInput.set(formatarBr(iso));
+    this.dataInvalida.set(false);
     this.valorChange.emit(iso);
     this.aberto.set(false);
   }
@@ -320,12 +423,16 @@ export class DatePickerPtBr {
     if ((minIso && this.hojeIso < minIso) || (maxIso && this.hojeIso > maxIso)) return;
     this.anoVisivel.set(this.anoAtual);
     this.mesVisivel.set(this.mesAtual);
+    this.textoInput.set(formatarBr(this.hojeIso));
+    this.dataInvalida.set(false);
     this.valorChange.emit(this.hojeIso);
     this.aberto.set(false);
   }
 
   limpar(ev: Event) {
     ev.stopPropagation();
+    this.textoInput.set('');
+    this.dataInvalida.set(false);
     this.valorChange.emit('');
     this.aberto.set(false);
   }
