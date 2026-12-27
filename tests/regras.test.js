@@ -192,4 +192,14 @@ test('Fase 3 FIPE Híbrido: detecta propulsão e estima ficha para caminhão die
     const ev = estimarFichaFipe({ brand: 'BYD', model: 'Dolphin Mini EV', modelYear: 2025, fuel: 'Elétrico', codeFipe: '095012-1' }, 'cars');
     assert.equal(ev.propulsao, 'ELETRICO');
     assert.equal(ev.emissoes.co2GPorKm, 0);
+
+    const moto = estimarFichaFipe({ brand: 'Honda', model: 'CG 160 Cargo', modelYear: 2025, fuel: 'Flex', codeFipe: '811132-0' }, 'motorcycles');
+    assert.equal(moto.propulsao, 'FLEX');
+    assert.equal(moto.categoriaSugerida, 'Insumos');
+    assert.equal(moto.alturaMetros, 1.15);
+    assert.ok(moto.consumoKmPorL >= 35 && moto.autonomiaBaseKm >= 400);
+
+    const motoEv = estimarFichaFipe({ brand: 'Voltz', model: 'EVS Work', modelYear: 2024, fuel: 'Elétrico', codeFipe: '899001-0' }, 'motorcycles');
+    assert.equal(motoEv.propulsao, 'ELETRICO');
+    assert.equal(motoEv.emissoes.co2GPorKm, 0);
 });

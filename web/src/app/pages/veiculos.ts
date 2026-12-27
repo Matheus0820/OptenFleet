@@ -52,7 +52,7 @@ interface AnoOpcaoUnificada {
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-lg font-bold text-gray-800 dark:text-white">Frota Operacional</h2>
-        <p class="text-xs text-gray-400">Cadastre carros, utilitários, vans, elétricos e caminhões com preenchimento automático de consumo, autonomia, altura e emissões multigás.</p>
+        <p class="text-xs text-gray-400">Cadastre carros, motos, utilitários, vans, elétricos e caminhões com preenchimento automático de consumo, autonomia, altura e emissões multigás.</p>
       </div>
       @if (auth.temPermissao('frota:gerenciar')) {
         <button class="btn-primary" type="button" (click)="abrir()">+ Cadastrar Veículo</button>
@@ -186,7 +186,7 @@ interface AnoOpcaoUnificada {
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
               <div class="relative sm:col-span-8">
-                <label class="label" for="catBusca">Modelo do veículo (ex.: BYD Dolphin, Strada, Hilux, Sprinter, Accelo…)</label>
+                <label class="label" for="catBusca">Modelo do veículo (ex.: BYD Dolphin, CG 160 Cargo, Strada, Hilux, Accelo…)</label>
                 <div class="relative">
                   <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
                   <input id="catBusca"
@@ -198,7 +198,7 @@ interface AnoOpcaoUnificada {
                          (ngModelChange)="aoDigitarCatalogo($event)"
                          (focus)="abrirCatalogo()"
                          (blur)="fecharCatalogo()"
-                         placeholder="Digite a marca ou modelo do carro, van ou caminhão…" />
+                         placeholder="Digite a marca ou modelo do carro, moto, van ou caminhão…" />
                   @if (buscaCatalogo()) {
                     <button type="button" (mousedown)="$event.preventDefault(); limparCatalogo()" aria-label="Limpar busca"
                             class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600">
@@ -294,12 +294,12 @@ interface AnoOpcaoUnificada {
             <div><label class="label" for="cap">Capacidade ({{ f.categoria === 'Pessoas' ? 'pessoas' : 'unidades de demanda' }})</label><input id="cap" class="input" type="number" min="1" name="cap" [(ngModel)]="f.capacidadeCarga" required /></div>
             <div><label class="label" for="capKg">Carga útil (kg)</label><input id="capKg" class="input" type="number" min="0" name="capKg" [(ngModel)]="f.capacidadeCargaKg" /></div>
             <div><label class="label" for="capPess">Assentos (pessoas)</label><input id="capPess" class="input" type="number" min="1" max="60" name="capPess" [(ngModel)]="f.capacidadePessoas" /></div>
-            <div><label class="label" for="alt">Altura máxima (metros)</label><input id="alt" class="input" type="number" min="1" max="5" step="0.01" name="alt" [(ngModel)]="f.alturaMetros" /></div>
+            <div><label class="label" for="alt">Altura máxima (metros)</label><input id="alt" class="input" type="number" min="0.8" max="5" step="0.01" name="alt" [(ngModel)]="f.alturaMetros" /></div>
             <div><label class="label" for="aut">Autonomia base (km) {{ ehEletrico() ? '*' : '(opcional)' }}</label><input id="aut" class="input" type="number" min="20" name="aut" [(ngModel)]="f.autonomiaBaseKm" [required]="ehEletrico()" placeholder="Ex.: 210" /></div>
 
             @if (ehEletrico()) {
-              <div><label class="label" for="bat">Bateria (kWh)</label><input id="bat" class="input" type="number" min="5" step="0.1" name="bat" [(ngModel)]="f.capacidadeBateriaKwh" placeholder="Ex.: 45" /></div>
-              <div><label class="label" for="ckwh">Consumo elétrico (kWh/km)</label><input id="ckwh" class="input" type="number" min="0.05" step="0.001" name="ckwh" [(ngModel)]="f.consumoKwhPorKm" placeholder="Ex.: 0.214" /></div>
+              <div><label class="label" for="bat">Bateria (kWh)</label><input id="bat" class="input" type="number" min="1" step="0.1" name="bat" [(ngModel)]="f.capacidadeBateriaKwh" placeholder="Ex.: 45" /></div>
+              <div><label class="label" for="ckwh">Consumo elétrico (kWh/km)</label><input id="ckwh" class="input" type="number" min="0.01" step="0.001" name="ckwh" [(ngModel)]="f.consumoKwhPorKm" placeholder="Ex.: 0.214" /></div>
             } @else {
               <div><label class="label" for="tanque">Tanque (L)</label><input id="tanque" class="input" type="number" min="1" name="tanque" [(ngModel)]="f.capacidadeMaximaTanque" required /></div>
               <div><label class="label" for="kml">Consumo médio (km/L)</label><input id="kml" class="input" type="number" min="0.1" step="0.1" name="kml" [(ngModel)]="f.quilometroPorLitro" required /></div>

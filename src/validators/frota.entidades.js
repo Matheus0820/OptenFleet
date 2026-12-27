@@ -18,7 +18,7 @@ const regras = (patch) => [
     campo(patch, 'capacidadeCarga', 'A capacidade de carga').isInt({ min: 1 }).withMessage('A capacidade de carga deve ser um inteiro maior que 0').toInt(),
     body('capacidadeCargaKg').optional({ values: 'null' }).isFloat({ min: 0 }).withMessage('Capacidade em kg inválida').toFloat(),
     body('capacidadePessoas').optional({ values: 'null' }).isInt({ min: 1, max: 60 }).withMessage('Capacidade de pessoas inválida').toInt(),
-    body('alturaMetros').optional({ values: 'null' }).isFloat({ min: 1, max: 4.5 }).withMessage('Altura deve estar entre 1.0 e 4.5 metros').toFloat(),
+    body('alturaMetros').optional({ values: 'null' }).isFloat({ min: 0.8, max: 4.5 }).withMessage('Altura deve estar entre 0.8 e 4.5 metros').toFloat(),
 
     // Veículos a combustão/híbridos exigem tanque e km/L; elétricos exigem bateria/autonomia.
     ...(patch ? [

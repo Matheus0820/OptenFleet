@@ -102,7 +102,7 @@ export interface Veiculo {
 export interface CatalogoModeloGrupo {
   chave: string;
   origem?: 'pbev' | 'fipe';
-  fipeTipo?: 'cars' | 'trucks';
+  fipeTipo?: 'cars' | 'trucks' | 'motorcycles';
   fipeMarcaId?: string;
   fipeModeloId?: string;
   marca: string;

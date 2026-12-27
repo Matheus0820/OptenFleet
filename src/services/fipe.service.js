@@ -2,7 +2,7 @@ import CatalogoVeiculoService from './catalogo-veiculo.service.js';
 import { httpError } from '../utils/errors.js';
 
 const FIPE_BASE = 'https://fipe.parallelum.com.br/api/v2';
-const TIPOS_VALIDOS = new Set(['cars', 'trucks']);
+const TIPOS_VALIDOS = new Set(['cars', 'trucks', 'motorcycles']);
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const cache = new Map();
 
@@ -17,10 +17,11 @@ const ALIAS_MARCAS = {
     caoa: 'caoa chery',
     chery: 'caoa chery',
     land: 'land rover',
+    royal: 'royal enfield',
 };
 
-// Mapeia modelos populares (carros, utilitários, vans, elétricos e caminhões) para a marca na FIPE
-// quando o usuário digita apenas o nome do modelo (ex.: "Accelo", "Fiorino", "Sprinter", "Hilux").
+// Mapeia modelos populares (carros, motos, utilitários, vans, elétricos e caminhões) para a marca na FIPE
+// quando o usuário digita apenas o nome do modelo (ex.: "Accelo", "CG 160", "Factor", "Fiorino", "Hilux").
 const MODELO_PARA_MARCA = [
     { padrao: /\b(fiorino|strada|ducato|scudo|toro|uno|argo|mobi|cronos|pulse|fastback|doblo|palio|siena)\b/i, marca: 'fiat', tipos: ['cars'] },
     { padrao: /\b(saveiro|gol|polo|virtus|nivus|t-cross|tcross|amarok|kombi|voyage|fox|up|taos|jetta|id\.?4)\b/i, marca: 'volkswagen', tipos: ['cars'] },
@@ -32,7 +33,7 @@ const MODELO_PARA_MARCA = [
     { padrao: /\b(accelo|atego|actros|axor|arocs|atron|710|1113|1620)\b/i, marca: 'mercedes-benz', tipos: ['trucks'] },
     { padrao: /\b(daily|tector|stralis|hi-way|s-way|vertis|eurocargo|cityclass)\b/i, marca: 'iveco', tipos: ['trucks', 'cars'] },
     { padrao: /\b(ranger|transit|e-transit|maverick|territory|bronco|ka|ecosport|fiesta|focus|f-150|f150)\b/i, marca: 'ford', tipos: ['cars'] },
-    { padrao: /\b(cargo|f-350|f-4000|f350|f4000)\b/i, marca: 'ford', tipos: ['trucks'] },
+    { padrao: /\b(f-350|f-4000|f350|f4000)\b/i, marca: 'ford', tipos: ['trucks'] },
     { padrao: /\b(dolphin|song|yuan|seal|han|tan|king|shark|et3|t3)\b/i, marca: 'byd', tipos: ['cars'] },
     { padrao: /\b(ora|haval)\b/i, marca: 'gwm', tipos: ['cars'] },
     { padrao: /\b(hb20|creta|tucson|kona|ioniq|hr)\b/i, marca: 'hyundai', tipos: ['cars', 'trucks'] },
@@ -48,6 +49,18 @@ const MODELO_PARA_MARCA = [
     { padrao: /\b(fh|fm|vm|fmx)\b/i, marca: 'volvo', tipos: ['trucks'] },
     { padrao: /\b(xc40|xc60|xc90|ex30|ex40|c40)\b/i, marca: 'volvo', tipos: ['cars'] },
     { padrao: /\b(r450|r500|r540|p320|g410|s540)\b/i, marca: 'scania', tipos: ['trucks'] },
+    // Motocicletas (combustão e elétricas)
+    { padrao: /\b(cg|titan|fan|start|bros|nxr|biz|pop|xre|sahara|pcx|adv|cb\s?\d|twister|elite)\b/i, marca: 'honda', tipos: ['motorcycles'] },
+    { padrao: /\b(factor|fazer|fz15|fz25|crosser|lander|nmax|fluo|neo|mt-?03|mt-?07|xtz|ybr)\b/i, marca: 'yamaha', tipos: ['motorcycles'] },
+    { padrao: /\b(mottu|sport\s?110)\b/i, marca: 'mottu', tipos: ['motorcycles'] },
+    { padrao: /\b(dominar|pulsar)\b/i, marca: 'bajaj', tipos: ['motorcycles'] },
+    { padrao: /\b(dk\s?150|dk\s?160|chopper|master\s?ride|dr\s?160|lind[yi])\b/i, marca: 'haojue', tipos: ['motorcycles'] },
+    { padrao: /\b(she-?s|jet\s?50|jet\s?125|shi\s?175|worker\s?125|phoenix|jolly)\b/i, marca: 'shineray', tipos: ['motorcycles'] },
+    { padrao: /\b(evs|ev1|voltz)\b/i, marca: 'voltz', tipos: ['motorcycles'] },
+    { padrao: /\b(w125|w160|watts)\b/i, marca: 'watts', tipos: ['motorcycles'] },
+    { padrao: /\b(apache|nh\s?190|cruisym|citycom)\b/i, marca: 'dafra', tipos: ['motorcycles'] },
+    { padrao: /\b(hunter\s?350|meteor\s?350|classic\s?350|himalayan|scram)\b/i, marca: 'royal enfield', tipos: ['motorcycles'] },
+    { padrao: /\b(v-?strom|intruder|burgman|gsx)\b/i, marca: 'suzuki', tipos: ['motorcycles'] },
 ];
 
 const normalizarTexto = (s = '') =>
@@ -90,7 +103,7 @@ async function buscarJsonFipe(caminho) {
 
 const validarTipo = (tipo) => {
     const norm = String(tipo ?? 'cars').trim().toLowerCase();
-    if (!TIPOS_VALIDOS.has(norm)) throw httpError(400, 'Tipo FIPE inválido. Use "cars" ou "trucks".');
+    if (!TIPOS_VALIDOS.has(norm)) throw httpError(400, 'Tipo FIPE inválido. Use "cars", "trucks" ou "motorcycles".');
     return norm;
 };
 
@@ -102,7 +115,7 @@ const validarCodigo = (valor, nome) => {
 
 export function detectarPropulsaoFipe(fuel = '', model = '') {
     const txt = `${fuel} ${model}`.toUpperCase();
-    if (txt.includes('ELÉTR') || txt.includes('ELETR') || /\bEV\b|\bBEV\b|E-TECH|E-JS|E-JV/.test(txt)) return 'ELETRICO';
+    if (txt.includes('ELÉTR') || txt.includes('ELETR') || /\bEV\b|\bEVS\b|\bEV1\b|\bBEV\b|E-TECH|E-JS|E-JV|SHE-S|W125|W160|VOLTZ|WATTS/.test(txt)) return 'ELETRICO';
     if (txt.includes('HÍBR') || txt.includes('HIBR') || txt.includes('HYBRID') || txt.includes('PHEV')) return 'HIBRIDO';
     if (txt.includes('DIESEL') || /\bTDI\b|\bTD\b|\bDCI\b/.test(txt)) return 'DIESEL';
     if (txt.includes('FLEX') || txt.includes('ÁLCOOL') || txt.includes('ALCOOL') || txt.includes('ETANOL')) return 'FLEX';
@@ -114,10 +127,69 @@ export function estimarFichaFipe(detalhe, tipo = 'cars') {
     const modeloBruto = String(detalhe.model ?? '').trim();
     const anoBruto = Number(detalhe.modelYear);
     const ano = anoBruto >= 1980 && anoBruto <= 2035 ? anoBruto : new Date().getFullYear();
-    const propulsao = detectarPropulsaoFipe(detalhe.fuel, modeloBruto);
+    const propulsao = detectarPropulsaoFipe(detalhe.fuel, `${marca} ${modeloBruto}`);
     const modUpper = modeloBruto.toUpperCase();
     const ehCaminhao = tipo === 'trucks';
+    const ehMoto = tipo === 'motorcycles';
     const ehFurgaoOuPicape = ehCaminhao || /FURG|VAN|MASTER|DUCATO|SPRINTER|DAILY|HR|BONGO|FIORINO|PARTNER|EXPERT|SCUDO|KANGOO|STRADA|SAVEIRO|HILUX|S10|RANGER|L200|FRONTIER|AMAROK|TORO|MONTANA|OROCH|RAM/.test(modUpper);
+
+    if (ehMoto) {
+        const cargaUn = /CARGO/.test(modUpper) ? 3 : 2;
+        const cargaKg = /CARGO/.test(modUpper) ? 45 : 30;
+        const pessoas = /CARGO/.test(modUpper) ? 1 : 2;
+        if (propulsao === 'ELETRICO') {
+            return {
+                id: null,
+                marca,
+                modelo: modeloBruto,
+                versao: `${detalhe.fuel || 'Elétrica'} · FIPE ${detalhe.codeFipe ?? ''}`.trim(),
+                ano,
+                propulsao: 'ELETRICO',
+                categoriaSugerida: 'Insumos',
+                capacidadeCargaUnidades: cargaUn,
+                capacidadeCargaKg: cargaKg,
+                capacidadePessoas: pessoas,
+                capacidadeTanqueL: null,
+                capacidadeBateriaKwh: 3.6,
+                consumoKmPorL: null,
+                consumoKwhPorKm: 0.045,
+                autonomiaBaseKm: 80,
+                alturaMetros: 1.15,
+                emissoes: { co2GPorKm: 0, noxGPorKm: 0, coGPorKm: 0, mpGPorKm: 0 },
+                fonte: `Tabela FIPE Motos (${detalhe.codeFipe || 'estimativa técnica'})`,
+                origemDados: 'FIPE_ESTIMADO',
+                codigoFipe: detalhe.codeFipe ?? null,
+                precoFipe: detalhe.price ?? null,
+            };
+        }
+
+        const tanqueMoto = /BIZ|POP|NEO|FLUO|PCX|ELITE/.test(modUpper) ? 5.2 : (/CG|FACTOR|FAZER|BRO|CROSSER|LANDER|TITAN|FAN|START|DOMINAR/.test(modUpper) ? 14.5 : 13.5);
+        const kmLMoto = /BIZ|POP|110|125/.test(modUpper) ? 44 : (/250|300|350|500|650/.test(modUpper) ? 28 : 38);
+        const co2Moto = Math.round((2310 / kmLMoto) * 10) / 10;
+        return {
+            id: null,
+            marca,
+            modelo: modeloBruto,
+            versao: `${detalhe.fuel || propulsao} · FIPE ${detalhe.codeFipe ?? ''}`.trim(),
+            ano,
+            propulsao,
+            categoriaSugerida: 'Insumos',
+            capacidadeCargaUnidades: cargaUn,
+            capacidadeCargaKg: cargaKg,
+            capacidadePessoas: pessoas,
+            capacidadeTanqueL: tanqueMoto,
+            capacidadeBateriaKwh: null,
+            consumoKmPorL: kmLMoto,
+            consumoKwhPorKm: null,
+            autonomiaBaseKm: Math.round(tanqueMoto * kmLMoto),
+            alturaMetros: 1.15,
+            emissoes: { co2GPorKm: co2Moto, noxGPorKm: 0.04, coGPorKm: 0.45, mpGPorKm: 0.001 },
+            fonte: `Tabela FIPE Motos (${detalhe.codeFipe || 'estimativa técnica'})`,
+            origemDados: 'FIPE_ESTIMADO',
+            codigoFipe: detalhe.codeFipe ?? null,
+            precoFipe: detalhe.price ?? null,
+        };
+    }
 
     let categoriaSugerida = ehFurgaoOuPicape ? 'Insumos' : 'Pessoas';
     const capacidadeCargaUnidades = ehCaminhao ? 24 : (ehFurgaoOuPicape ? 10 : 5);
@@ -269,15 +341,17 @@ class FipeService {
         const tokens = termoNorm.split(/\s+/).filter(Boolean);
         if (!tokens.length) return [];
 
-        // 1. Carrega marcas de carros e caminhões em paralelo (24h em cache)
-        const [marcasCarros, marcasCaminhoes] = await Promise.all([
+        // 1. Carrega marcas de carros, caminhões e motos em paralelo (24h em cache)
+        const [marcasCarros, marcasCaminhoes, marcasMotos] = await Promise.all([
             this.listarMarcas('cars').catch(() => []),
             this.listarMarcas('trucks').catch(() => []),
+            this.listarMarcas('motorcycles').catch(() => []),
         ]);
 
         const todasMarcas = [
             ...marcasCarros.map((m) => ({ ...m, tipo: 'cars', norm: normalizarTexto(m.nome) })),
             ...marcasCaminhoes.map((m) => ({ ...m, tipo: 'trucks', norm: normalizarTexto(m.nome) })),
+            ...marcasMotos.map((m) => ({ ...m, tipo: 'motorcycles', norm: normalizarTexto(m.nome) })),
         ];
 
         // 2. Identifica marcas-alvo: primeiro por nome/alias nos tokens digitados, depois por tabela de modelos populares
@@ -336,7 +410,12 @@ class FipeService {
                 });
 
                 return filtrados.slice(0, 8).map((mod) => {
-                    const propDetectada = detectarPropulsaoFipe(marca.tipo === 'trucks' ? 'Diesel' : '', mod.nome);
+                    const propDetectada = detectarPropulsaoFipe(marca.tipo === 'trucks' ? 'Diesel' : '', `${marcaLimpa} ${mod.nome}`);
+                    const rotuloTipo = marca.tipo === 'trucks'
+                        ? 'Caminhão / Pesado'
+                        : marca.tipo === 'motorcycles'
+                            ? 'Motocicleta'
+                            : 'Todos os anos disponíveis';
                     return {
                         chave: `fipe||${marca.tipo}||${marca.codigo}||${mod.codigo}`,
                         origem: 'fipe',
@@ -345,10 +424,10 @@ class FipeService {
                         fipeModeloId: mod.codigo,
                         marca: marcaLimpa,
                         modelo: mod.nome,
-                        versao: marca.tipo === 'trucks' ? 'Caminhão / Pesado' : 'Todos os anos disponíveis',
+                        versao: rotuloTipo,
                         rotulo: `${marcaLimpa} ${mod.nome}`,
                         propulsao: propDetectada,
-                        categoriaSugerida: marca.tipo === 'trucks' ? 'Insumos' : 'Pessoas',
+                        categoriaSugerida: marca.tipo === 'trucks' || marca.tipo === 'motorcycles' ? 'Insumos' : 'Pessoas',
                         anos: [],
                     };
                 });
