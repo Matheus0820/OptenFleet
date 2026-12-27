@@ -386,24 +386,91 @@ class AdminController {
 
     static async listarAuditoria(req, res, next) {
         try {
-            const limite = Math.min(200, Math.max(10, Number(req.query.limite) || 50));
-            const logs = await AuditLog.find()
-                .populate('empresa', 'nomeFantasia')
-                .sort({ createdAt: -1 })
-                .limit(limite)
-                .lean();
-            res.status(200).json(logs.map((l) => ({
-                id: String(l._id),
-                empresaNome: l.empresa?.nomeFantasia ?? 'Opten Solution',
-                atorNome: l.atorNome,
-                escopoAtor: l.escopoAtor,
-                acao: l.acao,
-                recurso: l.recurso,
-                recursoId: l.recursoId,
-                impersonando: l.impersonando,
-                detalhes: l.detalhes,
-                createdAt: l.createdAt,
-            })));
+            const limite = Math.min(200, Math.max(10, Number(req.query.limite) || 100));
+            const filtro = {};
+
+            const q = String(req.query.q ?? '').trim();
+            const acao = String(req.query.acao ?? '').trim();
+            const recurso = String(req.query.recurso ?? '').trim();
+            const escopo = String(req.query.escopo ?? '').trim();
+            const impersonando = String(req.query.impersonando ?? '').trim();
+            const de = String(req.query.de ?? '').trim();
+            const ate = String(req.query.ate ?? '').trim();
+
+            const condicoesAnd = [];
+            if (acao) filtro.acao = acao;
+            if (recurso) filtro.recurso = recurso;
+            if (['EMPRESA', 'OPTEN_ADMIN', 'SISTEMA'].includes(escopo)) filtro.escopoAtor = escopo;
+            if (impersonando === 'true') {
+                condicoesAnd.push({ $or: [{ impersonando: true }, { acao: /^ACESSO_ASSISTIDO_/ }] });
+            }
+
+            if (de || ate) {
+                filtro.createdAt = {};
+                if (de) {
+                    const dataDe = new Date(`${de}T00:00:00.000Z`);
+                    if (!Number.isNaN(dataDe.getTime())) filtro.createdAt.$gte = dataDe;
+                }
+                if (ate) {
+                    const dataAte = new Date(`${ate}T23:59:59.999Z`);
+                    if (!Number.isNaN(dataAte.getTime())) filtro.createdAt.$lte = dataAte;
+                }
+                if (!Object.keys(filtro.createdAt).length) delete filtro.createdAt;
+            }
+
+            if (q) {
+                const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const rx = new RegExp(escaped, 'i');
+                const empresasMatch = await Empresa.find({ nomeFantasia: rx }).select('_id').lean();
+                const empIds = empresasMatch.map((e) => e._id);
+                condicoesAnd.push({
+                    $or: [
+                        { acao: rx },
+                        { recurso: rx },
+                        { atorNome: rx },
+                        { recursoId: rx },
+                        { ip: rx },
+                        ...(empIds.length ? [{ empresa: { $in: empIds } }] : []),
+                    ],
+                });
+            }
+
+            if (condicoesAnd.length) filtro.$and = condicoesAnd;
+
+            const [logs, total, acoesDisponiveis, recursosDisponiveis] = await Promise.all([
+                AuditLog.find(filtro)
+                    .populate('empresa', 'nomeFantasia')
+                    .populate('ator', 'nome email')
+                    .sort({ createdAt: -1 })
+                    .limit(limite)
+                    .lean(),
+                AuditLog.countDocuments(filtro),
+                AuditLog.distinct('acao'),
+                AuditLog.distinct('recurso'),
+            ]);
+
+            res.status(200).json({
+                total,
+                acoesDisponiveis: acoesDisponiveis.sort(),
+                recursosDisponiveis: recursosDisponiveis.sort(),
+                itens: logs.map((l) => ({
+                    id: String(l._id),
+                    empresaId: l.empresa ? String(l.empresa._id) : null,
+                    empresaNome: l.empresa?.nomeFantasia ?? 'Opten Solution',
+                    atorId: l.ator ? String(l.ator._id) : null,
+                    atorNome: l.atorNome || l.ator?.nome || 'Sistema',
+                    atorEmail: l.ator?.email ?? null,
+                    escopoAtor: l.escopoAtor,
+                    acao: l.acao,
+                    recurso: l.recurso,
+                    recursoId: l.recursoId,
+                    impersonando: Boolean(l.impersonando),
+                    ip: l.ip || '',
+                    userAgent: l.userAgent || '',
+                    detalhes: l.detalhes ?? {},
+                    createdAt: l.createdAt,
+                })),
+            });
         } catch (error) {
             next(error);
         }

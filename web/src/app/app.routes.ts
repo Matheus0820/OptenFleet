@@ -9,7 +9,8 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./shared/shell').then((m) => m.Shell),
     children: [
-      { path: 'admin', canActivate: [optenAdminGuard], loadComponent: () => import('./pages/admin-opten').then((m) => m.AdminOpten) },
+      { path: 'admin', pathMatch: 'full', redirectTo: 'admin/resumo' },
+      { path: 'admin/:secao', canActivate: [optenAdminGuard], loadComponent: () => import('./pages/admin-opten').then((m) => m.AdminOpten) },
       { path: 'dashboard', canActivate: [empresaGuard], loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard) },
       { path: 'veiculos', canActivate: [permissaoGuard('frota:ver')], loadComponent: () => import('./pages/veiculos').then((m) => m.Veiculos) },
       { path: 'colaboradores', canActivate: [permissaoGuard('colaboradores:ver')], loadComponent: () => import('./pages/colaboradores').then((m) => m.Colaboradores) },

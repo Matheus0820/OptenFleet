@@ -55,6 +55,8 @@ const TEMA = 'opten.tema';
                   @case ('shield') { <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/> }
                   @case ('support') { <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/> }
                   @case ('building') { <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/> }
+                  @case ('settings') { <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/> }
+                  @case ('audit') { <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 13h6M9 17h4"/> }
                 }
               </svg><span>{{ item.rotulo }}</span>
             </a>
@@ -140,7 +142,11 @@ export class Shell implements OnInit, OnDestroy {
   itens = computed(() => {
     if (this.auth.ehOptenAdmin()) {
       return [
-        { rota: '/admin', rotulo: 'Painel Opten', icone: 'shield' },
+        { rota: '/admin/resumo', rotulo: 'Visão Geral', icone: 'dashboard' },
+        { rota: '/admin/empresas', rotulo: 'Empresas Clientes', icone: 'building' },
+        { rota: '/admin/chamados', rotulo: 'Chamados de Suporte', icone: 'support' },
+        { rota: '/admin/configuracoes', rotulo: 'Configurações', icone: 'settings' },
+        { rota: '/admin/auditoria', rotulo: 'Auditoria', icone: 'audit' },
       ];
     }
     return [

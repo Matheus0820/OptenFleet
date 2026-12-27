@@ -159,13 +159,25 @@ export interface AdminResumo {
 
 export interface AuditLogItem {
   id: string;
+  empresaId?: string | null;
   empresaNome: string;
+  atorId?: string | null;
   atorNome: string;
+  atorEmail?: string | null;
   escopoAtor: string;
   acao: string;
   recurso: string;
   recursoId: string | null;
   impersonando: boolean;
+  ip?: string;
+  userAgent?: string;
   detalhes: Record<string, unknown>;
   createdAt: string;
+}
+
+export interface AuditLogResposta {
+  total: number;
+  acoesDisponiveis: string[];
+  recursosDisponiveis: string[];
+  itens: AuditLogItem[];
 }

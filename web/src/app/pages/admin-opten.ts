@@ -1,30 +1,57 @@
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
-import { AdminResumo, AuditLogItem, ChamadoSuporte, ConfiguracaoSistema, EmpresaResumo } from '../core/models';
+import { AdminResumo, AuditLogItem, AuditLogResposta, ChamadoSuporte, ConfiguracaoSistema, EmpresaResumo } from '../core/models';
 import { Alerta, Modal } from '../shared/ui';
 
 type AbaAdmin = 'resumo' | 'empresas' | 'chamados' | 'configuracoes' | 'auditoria';
+
+const ABAS_VALIDAS = new Set<AbaAdmin>(['resumo', 'empresas', 'chamados', 'configuracoes', 'auditoria']);
+
+const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> = {
+  resumo: {
+    titulo: 'Visão Geral da Plataforma',
+    subtitulo: 'Acompanhe o crescimento de empresas clientes, uso operacional e chamados em aberto.',
+  },
+  empresas: {
+    titulo: 'Empresas Clientes',
+    subtitulo: 'Cadastre tenants, ajuste planos/limites ou inicie Acesso Assistido auditado para suporte.',
+  },
+  chamados: {
+    titulo: 'Chamados de Suporte',
+    subtitulo: 'Atenda solicitações das empresas clientes e registre notas internas da equipe Opten.',
+  },
+  configuracoes: {
+    titulo: 'Configurações do Sistema',
+    subtitulo: 'Defina parâmetros globais de segurança, timeout por inatividade, solver e política comercial.',
+  },
+  auditoria: {
+    titulo: 'Trilha de Auditoria',
+    subtitulo: 'Pesquise eventos críticos de segurança, alterações globais e sessões de Acesso Assistido.',
+  },
+};
 
 @Component({
   selector: 'app-admin-opten',
   imports: [FormsModule, DatePipe, Alerta, Modal],
   template: `
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex flex-wrap gap-2">
-        @for (t of abas; track t.id) {
-          <button type="button" (click)="mudarAba(t.id)"
-                  class="rounded-2xl px-4 py-2 text-xs font-bold transition-colors"
-                  [class]="aba() === t.id ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white text-gray-500 hover:bg-gray-100 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800'">
-            {{ t.rotulo }}
-          </button>
-        }
+      <div>
+        <h2 class="text-lg font-bold text-gray-800 dark:text-white">{{ cabecalho().titulo }}</h2>
+        <p class="text-xs text-gray-400">{{ cabecalho().subtitulo }}</p>
       </div>
       @if (aba() === 'empresas') {
         <button class="btn-primary" type="button" (click)="abrirNovaEmpresa()">+ Cadastrar Empresa</button>
+      }
+      @if (aba() === 'auditoria') {
+        <button class="btn-dark" type="button" [disabled]="carregandoAudit()" (click)="carregarAuditoria()">
+          {{ carregandoAudit() ? 'Atualizando…' : 'Atualizar registros' }}
+        </button>
       }
     </div>
 
@@ -207,26 +234,211 @@ type AbaAdmin = 'resumo' | 'empresas' | 'chamados' | 'configuracoes' | 'auditori
       </form>
     }
 
-    <!-- 5. AUDITORIA -->
+    <!-- 5. AUDITORIA COM BUSCA, FILTROS E MODAL DE DETALHES -->
     @if (aba() === 'auditoria') {
+      <div class="card mt-4 p-5 space-y-4">
+        <form class="grid grid-cols-1 gap-3 md:grid-cols-12" (ngSubmit)="carregarAuditoria()">
+          <div class="relative md:col-span-5">
+            <label class="label" for="audQ">Pesquisar</label>
+            <div class="relative">
+              <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="audQ" type="search" class="input py-2.5! pl-10! text-xs" name="audQ"
+                     [(ngModel)]="filtroAudit.q"
+                     placeholder="Ator, ação, empresa, recurso, ID ou IP…" />
+            </div>
+          </div>
+
+          <div class="md:col-span-3">
+            <label class="label" for="audAcao">Ação</label>
+            <select id="audAcao" class="input py-2.5! text-xs" name="audAcao" [(ngModel)]="filtroAudit.acao" (ngModelChange)="carregarAuditoria()">
+              <option value="">Todas as ações</option>
+              @for (ac of acoesAudit(); track ac) { <option [value]="ac">{{ ac }}</option> }
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="label" for="audRec">Recurso</label>
+            <select id="audRec" class="input py-2.5! text-xs" name="audRec" [(ngModel)]="filtroAudit.recurso" (ngModelChange)="carregarAuditoria()">
+              <option value="">Todos</option>
+              @for (rec of recursosAudit(); track rec) { <option [value]="rec">{{ rec }}</option> }
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="label" for="audEsc">Escopo</label>
+            <select id="audEsc" class="input py-2.5! text-xs" name="audEsc" [(ngModel)]="filtroAudit.escopo" (ngModelChange)="carregarAuditoria()">
+              <option value="">Todos</option>
+              <option value="OPTEN_ADMIN">Opten Admin</option>
+              <option value="EMPRESA">Empresa</option>
+              <option value="SISTEMA">Sistema</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="label" for="audDe">De</label>
+            <input id="audDe" type="date" class="input py-2! text-xs" name="audDe" [(ngModel)]="filtroAudit.de" (ngModelChange)="carregarAuditoria()" />
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="label" for="audAte">Até</label>
+            <input id="audAte" type="date" class="input py-2! text-xs" name="audAte" [(ngModel)]="filtroAudit.ate" (ngModelChange)="carregarAuditoria()" />
+          </div>
+
+          <div class="flex items-end md:col-span-4">
+            <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+              <input type="checkbox" name="audImp" [(ngModel)]="filtroAudit.somenteAssistido" (ngModelChange)="carregarAuditoria()" class="accent-amber-500" />
+              Somente Acesso Assistido
+            </label>
+          </div>
+
+          <div class="flex items-end justify-end gap-2 md:col-span-4">
+            @if (temFiltroAuditAtivo()) {
+              <button type="button" (click)="limparFiltrosAudit()"
+                      class="rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-bold text-gray-500 transition-colors hover:border-red-300 hover:text-red-500 dark:border-gray-700 dark:text-gray-300">
+                Limpar filtros
+              </button>
+            }
+            <button type="submit" class="btn-primary py-2.5! text-xs" [disabled]="carregandoAudit()">Pesquisar</button>
+          </div>
+        </form>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-400 dark:border-gray-800">
+          <span>Exibindo <b class="text-gray-700 dark:text-gray-200">{{ logs().length }}</b> de <b class="text-gray-700 dark:text-gray-200">{{ totalAudit() }}</b> eventos encontrados</span>
+          <span>Clique em um evento para inspecionar IP, navegador e payload completo</span>
+        </div>
+      </div>
+
       <div class="card mt-4 overflow-x-auto">
-        <table class="w-full min-w-[720px] text-left text-xs">
+        <table class="w-full min-w-[820px] text-left text-xs">
           <thead class="bg-gray-50 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:bg-gray-800">
-            <tr><th class="th">Data</th><th class="th">Empresa</th><th class="th">Ator</th><th class="th">Ação</th><th class="th">Recurso</th></tr>
+            <tr>
+              <th class="th">Data/Hora</th>
+              <th class="th">Empresa</th>
+              <th class="th">Ator</th>
+              <th class="th">Ação</th>
+              <th class="th">Recurso</th>
+              <th class="th">IP</th>
+              <th class="th text-right">Detalhes</th>
+            </tr>
           </thead>
           <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
             @for (l of logs(); track l.id) {
-              <tr>
-                <td class="px-6 py-3 text-gray-400">{{ l.createdAt | date: 'dd/MM HH:mm:ss' }}</td>
-                <td class="px-6 py-3 font-semibold dark:text-white">{{ l.empresaNome }}</td>
-                <td class="px-6 py-3">{{ l.atorNome }} @if (l.impersonando) { <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">Assistido</span> }</td>
-                <td class="px-6 py-3 font-mono font-bold text-emerald-600 dark:text-emerald-400">{{ l.acao }}</td>
-                <td class="px-6 py-3 text-gray-500">{{ l.recurso }}</td>
+              <tr (click)="abrirDetalheAudit(l)"
+                  class="cursor-pointer transition-colors hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20">
+                <td class="whitespace-nowrap px-6 py-3.5 font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ l.createdAt | date: 'dd/MM/yy HH:mm:ss' }}</td>
+                <td class="px-6 py-3.5 font-bold text-gray-800 dark:text-white">{{ l.empresaNome }}</td>
+                <td class="px-6 py-3.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-semibold text-gray-700 dark:text-gray-200">{{ l.atorNome }}</span>
+                    <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400">{{ l.escopoAtor }}</span>
+                    @if (l.impersonando) {
+                      <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Assistido</span>
+                    }
+                  </div>
+                </td>
+                <td class="px-6 py-3.5">
+                  <span class="rounded-lg px-2 py-1 font-mono text-[11px] font-bold" [class]="classeAcao(l.acao)">
+                    {{ l.acao }}
+                  </span>
+                </td>
+                <td class="px-6 py-3.5 text-gray-600 dark:text-gray-300">
+                  {{ l.recurso }}
+                  @if (l.recursoId) {
+                    <span class="block max-w-[140px] truncate font-mono text-[10px] text-gray-400">{{ l.recursoId }}</span>
+                  }
+                </td>
+                <td class="whitespace-nowrap px-6 py-3.5 font-mono text-[11px] text-gray-400">{{ l.ip || '—' }}</td>
+                <td class="px-6 py-3.5 text-right">
+                  <button type="button"
+                          (click)="$event.stopPropagation(); abrirDetalheAudit(l)"
+                          class="whitespace-nowrap rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-bold text-gray-600 transition-colors hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-emerald-600 dark:hover:text-emerald-400">
+                    Ver detalhes
+                  </button>
+                </td>
               </tr>
-            } @empty { <tr><td colspan="5" class="px-6 py-8 text-center text-gray-400">Nenhum evento registrado.</td></tr> }
+            } @empty {
+              <tr>
+                <td colspan="7" class="px-6 py-12 text-center text-gray-400">
+                  {{ carregandoAudit() ? 'Carregando registros de auditoria…' : 'Nenhum evento encontrado para os filtros aplicados.' }}
+                </td>
+              </tr>
+            }
           </tbody>
         </table>
       </div>
+    }
+
+    <!-- MODAL DETALHES DO EVENTO DE AUDITORIA -->
+    @if (logSelecionado(); as det) {
+      <app-modal titulo="Detalhes do Evento de Auditoria"
+                 [subtitulo]="'Registrado em ' + (det.createdAt | date: 'dd/MM/yyyy HH:mm:ss')"
+                 largura="largo"
+                 (fechar)="logSelecionado.set(null)">
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-xl px-3 py-1 font-mono text-xs font-black" [class]="classeAcao(det.acao)">{{ det.acao }}</span>
+            <span class="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ det.escopoAtor }}</span>
+            @if (det.impersonando) {
+              <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Acesso Assistido (Impersonation)</span>
+            }
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40">
+              <p class="label mb-1">Ator Responsável</p>
+              <p class="text-sm font-bold text-gray-800 dark:text-white">{{ det.atorNome }}</p>
+              @if (det.atorEmail) { <p class="text-xs text-gray-500 dark:text-gray-400">{{ det.atorEmail }}</p> }
+              @if (det.atorId) { <p class="mt-1 font-mono text-[10px] text-gray-400">ID: {{ det.atorId }}</p> }
+            </div>
+
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40">
+              <p class="label mb-1">Contexto / Empresa</p>
+              <p class="text-sm font-bold text-gray-800 dark:text-white">{{ det.empresaNome }}</p>
+              <p class="mt-1 font-mono text-[10px] text-gray-400">{{ det.empresaId ? 'Tenant ID: ' + det.empresaId : 'Escopo Global Opten Solution' }}</p>
+            </div>
+
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40">
+              <p class="label mb-1">Recurso Afetado</p>
+              <p class="text-sm font-bold text-gray-800 dark:text-white">{{ det.recurso }}</p>
+              <p class="mt-1 font-mono text-[10px] text-gray-400">Recurso ID: {{ det.recursoId || '—' }}</p>
+            </div>
+
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40">
+              <p class="label mb-1">Origem & Rede</p>
+              <p class="font-mono text-xs font-bold text-gray-800 dark:text-white">IP: {{ det.ip || 'Não informado' }}</p>
+              <p class="mt-1 break-all text-[11px] text-gray-400">{{ det.userAgent || 'User-Agent não registrado' }}</p>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/60">
+            <div class="mb-2.5 flex items-center justify-between gap-2">
+              <p class="label mb-0">Payload / Detalhes Registrados</p>
+              <button type="button" (click)="copiarDetalhesJson(det)"
+                      class="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-600 transition-colors hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                {{ copiadoJson() ? 'Copiado!' : 'Copiar JSON' }}
+              </button>
+            </div>
+
+            @if (chavesDetalhes(det).length) {
+              <div class="mb-3 divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white text-xs dark:divide-gray-800 dark:border-gray-700 dark:bg-gray-950">
+                @for (par of chavesDetalhes(det); track par.chave) {
+                  <div class="flex flex-col gap-1 px-3.5 py-2 sm:flex-row sm:items-start sm:justify-between">
+                    <span class="font-mono text-[11px] font-bold text-gray-500 dark:text-gray-400">{{ par.chave }}</span>
+                    <span class="break-all font-mono text-[11px] text-gray-800 sm:max-w-[70%] sm:text-right dark:text-gray-200">{{ par.valor }}</span>
+                  </div>
+                }
+              </div>
+            }
+
+            <pre class="max-h-56 overflow-auto rounded-xl bg-gray-900 p-3.5 font-mono text-[11px] leading-relaxed text-emerald-300">{{ formatarJson(det.detalhes) }}</pre>
+          </div>
+
+          <div class="flex items-center justify-between border-t border-gray-100 pt-3 text-[11px] text-gray-400 dark:border-gray-800">
+            <span class="font-mono">Evento ID: {{ det.id }}</span>
+            <button type="button" class="btn-dark py-2! text-xs" (click)="logSelecionado.set(null)">Fechar</button>
+          </div>
+        </div>
+      </app-modal>
     }
 
     <!-- MODAL CRIAR / EDITAR EMPRESA -->
@@ -262,26 +474,31 @@ type AbaAdmin = 'resumo' | 'empresas' | 'chamados' | 'configuracoes' | 'auditori
       </app-modal>
     }`,
 })
-export class AdminOpten {
+export class AdminOpten implements OnDestroy {
   private api = inject(Api);
   private http = inject(HttpClient);
   private auth = inject(Auth);
-
-  abas: { id: AbaAdmin; rotulo: string }[] = [
-    { id: 'resumo', rotulo: 'Visão Geral' },
-    { id: 'empresas', rotulo: 'Empresas Clientes' },
-    { id: 'chamados', rotulo: 'Chamados de Suporte' },
-    { id: 'configuracoes', rotulo: 'Configurações do Sistema' },
-    { id: 'auditoria', rotulo: 'Auditoria' },
-  ];
+  private route = inject(ActivatedRoute);
+  private sub?: Subscription;
 
   aba = signal<AbaAdmin>('resumo');
+  cabecalho = computed(() => CABECALHO_SECAO[this.aba()]);
+
   resumo = signal<AdminResumo | null>(null);
   empresas = signal<EmpresaResumo[]>([]);
   chamados = signal<ChamadoSuporte[]>([]);
   chamadoSel = signal<ChamadoSuporte | null>(null);
   cfg = signal<ConfiguracaoSistema | null>(null);
+
   logs = signal<AuditLogItem[]>([]);
+  totalAudit = signal(0);
+  acoesAudit = signal<string[]>([]);
+  recursosAudit = signal<string[]>([]);
+  carregandoAudit = signal(false);
+  logSelecionado = signal<AuditLogItem | null>(null);
+  copiadoJson = signal(false);
+
+  filtroAudit = { q: '', acao: '', recurso: '', escopo: '', de: '', ate: '', somenteAssistido: false };
 
   erro = signal(''); aviso = signal(''); erroModal = signal('');
   salvando = signal(false);
@@ -291,7 +508,17 @@ export class AdminOpten {
 
   fe: any = { nomeFantasia: '', cnpj: '', plano: 'Pro', status: 'ATIVA', maxVeiculos: 20, maxUsuarios: 15, maxRotasMes: 200, adminNome: '', adminEmail: '', adminSenha: '' };
 
-  constructor() { this.carregarResumo(); }
+  constructor() {
+    this.sub = this.route.paramMap.subscribe((params) => {
+      const secao = params.get('secao') as AbaAdmin | null;
+      const destino: AbaAdmin = secao && ABAS_VALIDAS.has(secao) ? secao : 'resumo';
+      this.mudarAba(destino);
+    });
+  }
+
+  ngOnDestroy() {
+    this.sub?.unsubscribe();
+  }
 
   mudarAba(a: AbaAdmin) {
     this.aba.set(a);
@@ -316,7 +543,90 @@ export class AdminOpten {
     });
   }
   carregarConfiguracoes() { this.api.get<ConfiguracaoSistema>('admin/configuracoes').subscribe({ next: (r) => this.cfg.set(r), error: (e) => this.erro.set(mensagemErro(e)) }); }
-  carregarAuditoria() { this.api.list<AuditLogItem>('admin/auditoria').subscribe({ next: (r) => this.logs.set(r), error: (e) => this.erro.set(mensagemErro(e)) }); }
+
+  temFiltroAuditAtivo() {
+    const f = this.filtroAudit;
+    return Boolean(f.q.trim() || f.acao || f.recurso || f.escopo || f.de || f.ate || f.somenteAssistido);
+  }
+
+  limparFiltrosAudit() {
+    this.filtroAudit = { q: '', acao: '', recurso: '', escopo: '', de: '', ate: '', somenteAssistido: false };
+    this.carregarAuditoria();
+  }
+
+  carregarAuditoria() {
+    this.carregandoAudit.set(true);
+    let params = new HttpParams().set('limite', '100');
+    if (this.filtroAudit.q.trim()) params = params.set('q', this.filtroAudit.q.trim());
+    if (this.filtroAudit.acao) params = params.set('acao', this.filtroAudit.acao);
+    if (this.filtroAudit.recurso) params = params.set('recurso', this.filtroAudit.recurso);
+    if (this.filtroAudit.escopo) params = params.set('escopo', this.filtroAudit.escopo);
+    if (this.filtroAudit.de) params = params.set('de', this.filtroAudit.de);
+    if (this.filtroAudit.ate) params = params.set('ate', this.filtroAudit.ate);
+    if (this.filtroAudit.somenteAssistido) params = params.set('impersonando', 'true');
+
+    this.http.get<AuditLogResposta>('/api/admin/auditoria', { params }).subscribe({
+      next: (r) => {
+        this.logs.set(r.itens ?? []);
+        this.totalAudit.set(r.total ?? 0);
+        this.acoesAudit.set(r.acoesDisponiveis ?? []);
+        this.recursosAudit.set(r.recursosDisponiveis ?? []);
+        this.carregandoAudit.set(false);
+      },
+      error: (e) => {
+        this.erro.set(mensagemErro(e));
+        this.carregandoAudit.set(false);
+      },
+    });
+  }
+
+  abrirDetalheAudit(log: AuditLogItem) {
+    this.copiadoJson.set(false);
+    this.logSelecionado.set(log);
+  }
+
+  classeAcao(acao: string) {
+    if (acao.includes('ASSISTIDO') || acao.includes('BLOQUE') || acao.includes('FALHA')) {
+      return 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300';
+    }
+    if (acao.includes('REMOV') || acao.includes('DELET') || acao.includes('REVOG')) {
+      return 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300';
+    }
+    if (acao.includes('ATUALIZAR') || acao.includes('CONFIG')) {
+      return 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300';
+    }
+    return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300';
+  }
+
+  chavesDetalhes(log: AuditLogItem): { chave: string; valor: string }[] {
+    if (!log.detalhes || typeof log.detalhes !== 'object') return [];
+    return Object.entries(log.detalhes).map(([chave, val]) => ({
+      chave,
+      valor: typeof val === 'object' && val !== null ? JSON.stringify(val) : String(val ?? '—'),
+    }));
+  }
+
+  formatarJson(obj: unknown) {
+    try { return JSON.stringify(obj ?? {}, null, 2); } catch { return '{}'; }
+  }
+
+  copiarDetalhesJson(log: AuditLogItem) {
+    const payload = JSON.stringify({
+      id: log.id,
+      createdAt: log.createdAt,
+      acao: log.acao,
+      empresa: log.empresaNome,
+      ator: { nome: log.atorNome, email: log.atorEmail, escopo: log.escopoAtor },
+      recurso: { tipo: log.recurso, id: log.recursoId },
+      impersonando: log.impersonando,
+      ip: log.ip,
+      userAgent: log.userAgent,
+      detalhes: log.detalhes,
+    }, null, 2);
+    navigator.clipboard?.writeText(payload);
+    this.copiadoJson.set(true);
+    setTimeout(() => this.copiadoJson.set(false), 2000);
+  }
 
   abrirNovaEmpresa() {
     this.editEmpId.set(null);
