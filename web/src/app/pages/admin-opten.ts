@@ -7,11 +7,48 @@ import { Subscription } from 'rxjs';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { AdminResumo, AuditLogItem, AuditLogResposta, ChamadoSuporte, ConfiguracaoSistema, EmpresaResumo } from '../core/models';
-import { Alerta, Modal } from '../shared/ui';
+import { Alerta, DatePickerPtBr, Modal } from '../shared/ui';
 
 type AbaAdmin = 'resumo' | 'empresas' | 'chamados' | 'configuracoes' | 'auditoria';
 
 const ABAS_VALIDAS = new Set<AbaAdmin>(['resumo', 'empresas', 'chamados', 'configuracoes', 'auditoria']);
+
+const ROTULOS_ACOES: Record<string, string> = {
+  LOGIN: 'Login realizado',
+  LOGOUT: 'Logout realizado',
+  LOGOUT_INATIVIDADE: 'Sessão encerrada por inatividade',
+  ONBOARDING_EMPRESA: 'Cadastro inicial de empresa',
+  ATUALIZAR_EMPRESA: 'Dados da empresa atualizados',
+  ADMIN_CRIAR_EMPRESA: 'Empresa cadastrada (Opten)',
+  ADMIN_ATUALIZAR_EMPRESA: 'Empresa/plano atualizado (Opten)',
+  ACESSO_ASSISTIDO_INICIADO: 'Acesso assistido iniciado',
+  ACESSO_ASSISTIDO_ENCERRADO: 'Acesso assistido encerrado',
+  ATUALIZAR_CONFIGURACOES_GLOBAIS: 'Configurações globais atualizadas',
+  ADMIN_ATUALIZAR_CHAMADO: 'Status de chamado atualizado (Opten)',
+  ABRIR_CHAMADO: 'Chamado de suporte aberto',
+  CRIAR_USUARIO: 'Usuário criado',
+  ATUALIZAR_USUARIO: 'Usuário atualizado',
+  REMOVER_USUARIO: 'Usuário removido',
+  CONVIDAR_USUARIO: 'Convite de usuário enviado',
+  GERAR_ROTA: 'Rota otimizada gerada',
+  REMOVER_ROTA: 'Rota removida',
+};
+
+const ROTULOS_RECURSOS: Record<string, string> = {
+  Sessao: 'Sessão',
+  Empresa: 'Empresa',
+  ConfiguracaoSistema: 'Configurações do Sistema',
+  ChamadoSuporte: 'Chamado de Suporte',
+  Usuario: 'Usuário',
+  ConviteUsuario: 'Convite de Usuário',
+  Rota: 'Rota',
+};
+
+const ROTULOS_ESCOPOS: Record<string, string> = {
+  OPTEN_ADMIN: 'Opten Admin',
+  EMPRESA: 'Empresa',
+  SISTEMA: 'Sistema',
+};
 
 const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> = {
   resumo: {
@@ -38,7 +75,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
 
 @Component({
   selector: 'app-admin-opten',
-  imports: [FormsModule, DatePipe, Alerta, Modal],
+  imports: [FormsModule, DatePipe, Alerta, Modal, DatePickerPtBr],
   template: `
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -252,7 +289,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             <label class="label" for="audAcao">Ação</label>
             <select id="audAcao" class="input py-2.5! text-xs" name="audAcao" [(ngModel)]="filtroAudit.acao" (ngModelChange)="carregarAuditoria()">
               <option value="">Todas as ações</option>
-              @for (ac of acoesAudit(); track ac) { <option [value]="ac">{{ ac }}</option> }
+              @for (ac of acoesAudit(); track ac) { <option [value]="ac">{{ rotuloAcao(ac) }}</option> }
             </select>
           </div>
 
@@ -260,7 +297,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             <label class="label" for="audRec">Recurso</label>
             <select id="audRec" class="input py-2.5! text-xs" name="audRec" [(ngModel)]="filtroAudit.recurso" (ngModelChange)="carregarAuditoria()">
               <option value="">Todos</option>
-              @for (rec of recursosAudit(); track rec) { <option [value]="rec">{{ rec }}</option> }
+              @for (rec of recursosAudit(); track rec) { <option [value]="rec">{{ rotuloRecurso(rec) }}</option> }
             </select>
           </div>
 
@@ -274,27 +311,35 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             </select>
           </div>
 
-          <div class="md:col-span-2">
-            <label class="label" for="audDe">De</label>
-            <input id="audDe" type="date" class="input py-2! text-xs" name="audDe" [(ngModel)]="filtroAudit.de" (ngModelChange)="carregarAuditoria()" />
+          <div class="md:col-span-3">
+            <label class="label" for="audDe">Data inicial (De)</label>
+            <app-date-picker inputId="audDe"
+                             placeholder="Selecionar data inicial"
+                             [valor]="filtroAudit.de"
+                             [max]="filtroAudit.ate"
+                             (valorChange)="alterarDataAudit('de', $event)" />
           </div>
 
-          <div class="md:col-span-2">
-            <label class="label" for="audAte">Até</label>
-            <input id="audAte" type="date" class="input py-2! text-xs" name="audAte" [(ngModel)]="filtroAudit.ate" (ngModelChange)="carregarAuditoria()" />
+          <div class="md:col-span-3">
+            <label class="label" for="audAte">Data final (Até)</label>
+            <app-date-picker inputId="audAte"
+                             placeholder="Selecionar data final"
+                             [valor]="filtroAudit.ate"
+                             [min]="filtroAudit.de"
+                             (valorChange)="alterarDataAudit('ate', $event)" />
           </div>
 
-          <div class="flex items-end md:col-span-4">
-            <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+          <div class="flex items-end md:col-span-3">
+            <label class="flex w-full cursor-pointer items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
               <input type="checkbox" name="audImp" [(ngModel)]="filtroAudit.somenteAssistido" (ngModelChange)="carregarAuditoria()" class="accent-amber-500" />
-              Somente Acesso Assistido
+              <span class="truncate">Somente Acesso Assistido</span>
             </label>
           </div>
 
-          <div class="flex items-end justify-end gap-2 md:col-span-4">
+          <div class="flex items-end justify-end gap-2 md:col-span-3">
             @if (temFiltroAuditAtivo()) {
               <button type="button" (click)="limparFiltrosAudit()"
-                      class="rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-bold text-gray-500 transition-colors hover:border-red-300 hover:text-red-500 dark:border-gray-700 dark:text-gray-300">
+                      class="whitespace-nowrap rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-bold text-gray-500 transition-colors hover:border-red-300 hover:text-red-500 dark:border-gray-700 dark:text-gray-300">
                 Limpar filtros
               </button>
             }
@@ -330,19 +375,19 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
                 <td class="px-6 py-3.5">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="font-semibold text-gray-700 dark:text-gray-200">{{ l.atorNome }}</span>
-                    <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400">{{ l.escopoAtor }}</span>
+                    <span class="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400">{{ rotuloEscopo(l.escopoAtor) }}</span>
                     @if (l.impersonando) {
                       <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Assistido</span>
                     }
                   </div>
                 </td>
                 <td class="px-6 py-3.5">
-                  <span class="rounded-lg px-2 py-1 font-mono text-[11px] font-bold" [class]="classeAcao(l.acao)">
-                    {{ l.acao }}
+                  <span class="inline-block rounded-lg px-2.5 py-1 text-[11px] font-bold" [title]="l.acao" [class]="classeAcao(l.acao)">
+                    {{ rotuloAcao(l.acao) }}
                   </span>
                 </td>
                 <td class="px-6 py-3.5 text-gray-600 dark:text-gray-300">
-                  {{ l.recurso }}
+                  {{ rotuloRecurso(l.recurso) }}
                   @if (l.recursoId) {
                     <span class="block max-w-[140px] truncate font-mono text-[10px] text-gray-400">{{ l.recursoId }}</span>
                   }
@@ -376,8 +421,9 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
                  (fechar)="logSelecionado.set(null)">
         <div class="space-y-4">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="rounded-xl px-3 py-1 font-mono text-xs font-black" [class]="classeAcao(det.acao)">{{ det.acao }}</span>
-            <span class="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ det.escopoAtor }}</span>
+            <span class="rounded-xl px-3 py-1 text-xs font-black" [class]="classeAcao(det.acao)">{{ rotuloAcao(det.acao) }}</span>
+            <span class="rounded-lg bg-gray-100 px-2 py-1 font-mono text-[10px] text-gray-500 dark:bg-gray-800 dark:text-gray-400">{{ det.acao }}</span>
+            <span class="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ rotuloEscopo(det.escopoAtor) }}</span>
             @if (det.impersonando) {
               <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Acesso Assistido (Impersonation)</span>
             }
@@ -399,7 +445,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
 
             <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/40">
               <p class="label mb-1">Recurso Afetado</p>
-              <p class="text-sm font-bold text-gray-800 dark:text-white">{{ det.recurso }}</p>
+              <p class="text-sm font-bold text-gray-800 dark:text-white">{{ rotuloRecurso(det.recurso) }}</p>
               <p class="mt-1 font-mono text-[10px] text-gray-400">Recurso ID: {{ det.recursoId || '—' }}</p>
             </div>
 
@@ -583,6 +629,24 @@ export class AdminOpten implements OnDestroy {
   abrirDetalheAudit(log: AuditLogItem) {
     this.copiadoJson.set(false);
     this.logSelecionado.set(log);
+  }
+
+  alterarDataAudit(campo: 'de' | 'ate', valor: string) {
+    this.filtroAudit[campo] = valor;
+    this.carregarAuditoria();
+  }
+
+  rotuloAcao(acao: string) {
+    if (ROTULOS_ACOES[acao]) return ROTULOS_ACOES[acao];
+    return acao.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  }
+
+  rotuloRecurso(recurso: string) {
+    return ROTULOS_RECURSOS[recurso] ?? recurso;
+  }
+
+  rotuloEscopo(escopo: string) {
+    return ROTULOS_ESCOPOS[escopo] ?? escopo;
   }
 
   classeAcao(acao: string) {
