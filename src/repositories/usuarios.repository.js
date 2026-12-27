@@ -7,7 +7,10 @@ export default class UsuarioRepository extends crudRepository(Usuario) {
         return Usuario.findOne({ email: String(email).trim().toLowerCase() }).select('+senha');
     }
 
-    // O service já carregou o usuário, então basta remover (sem findAndModify).
+    static findByEmail(email) {
+        return Usuario.findOne({ email: String(email).trim().toLowerCase() });
+    }
+
     static async delete(id) { await Usuario.deleteOne({ _id: id }); }
 
     static async update(data, id) {

@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import EmpresaController from '../controllers/empresa.controller.js';
+import { authenticator } from '../middlewares/auth.middleware.js';
+import { tenantGuard } from '../middlewares/tenant.middleware.js';
+import { requirePermission } from '../middlewares/authorization.middleware.js';
+
+const router = Router();
+
+router.get('/', authenticator, tenantGuard({ permitirSuspensa: true }), EmpresaController.obter);
+router.patch('/', authenticator, tenantGuard(), requirePermission('empresa:personalizar'), EmpresaController.atualizar);
+
+export default router;

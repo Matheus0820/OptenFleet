@@ -13,13 +13,13 @@ const vazio = () => ({ nome: '', tipoServico: 'Instalação', urlMaps: '', latit
   template: `
     <div class="mb-6 flex items-center justify-between">
       <h2 class="text-lg font-bold text-gray-800 dark:text-white">Clientes a Atender</h2>
-      @if (auth.ehGestor()) { <button class="btn-primary" type="button" (click)="abrir()">+ Novo Cliente</button> }
+      @if (auth.temPermissao('clientes:gerenciar')) { <button class="btn-primary" type="button" (click)="abrir()">+ Novo Cliente</button> }
     </div>
     <app-alerta [texto]="erro()" />
     <div class="card mt-4 overflow-x-auto">
       <table class="w-full min-w-[720px] text-left text-sm">
         <thead class="bg-gray-50 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:bg-gray-800">
-          <tr><th class="th">Cliente</th><th class="th">Serviço</th><th class="th">Atendimento</th><th class="th">Janela</th><th class="th">Mapa</th>@if (auth.ehGestor()) { <th class="th text-center">Ações</th> }</tr>
+          <tr><th class="th">Cliente</th><th class="th">Serviço</th><th class="th">Atendimento</th><th class="th">Janela</th><th class="th">Mapa</th>@if (auth.temPermissao('clientes:gerenciar')) { <th class="th text-center">Ações</th> }</tr>
         </thead>
         <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
           @for (c of itens(); track c.id) {
@@ -29,7 +29,7 @@ const vazio = () => ({ nome: '', tipoServico: 'Instalação', urlMaps: '', latit
               <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ c.tempoServicoMin }} min · demanda {{ c.demanda }}@if (c.prazoDias) { · prazo {{ c.prazoDias }}d }</td>
               <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ c.janelaInicio }}h–{{ c.janelaFim }}h</td>
               <td class="px-6 py-4"><a [href]="c.urlMaps" target="_blank" rel="noopener noreferrer" class="text-xs font-bold uppercase tracking-tighter text-blue-500 hover:underline dark:text-blue-400">Google Maps ↗</a></td>
-              @if (auth.ehGestor()) {
+              @if (auth.temPermissao('clientes:gerenciar')) {
                 <td class="px-6 py-4 text-center">
                   <div class="inline-flex items-center gap-1">
                     <button class="p-2 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + c.nome" (click)="editar(c)">

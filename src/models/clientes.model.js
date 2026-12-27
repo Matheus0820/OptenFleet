@@ -5,6 +5,7 @@ export const TIPOS_SERVICO = ['Instalação', 'Manutenção'];
 export const TEMPO_SERVICO_PADRAO_MIN = { 'Instalação': 120, 'Manutenção': 60 };
 
 const clienteSchema = new mongoose.Schema({
+    empresa: { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', required: true, index: true },
     nome: { type: String, required: [true, 'O nome é obrigatório.'], trim: true },
     tipoServico: {
         type: String,

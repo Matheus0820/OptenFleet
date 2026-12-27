@@ -1,13 +1,24 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Auth } from '../core/auth';
+import { IdleMonitor } from '../core/idle';
+import { Modal } from './ui';
 
 const TEMA = 'opten.tema';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Modal],
   template: `
+    @if (auth.estaImpersonando()) {
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-amber-500 px-6 py-2.5 text-xs font-bold text-white">
+        <span>Modo Acesso Assistido (Suporte Opten Solution) — visualizando: {{ auth.empresa()?.nomeFantasia }}</span>
+        <button type="button" (click)="sairAcessoAssistido()" class="rounded-lg bg-black/20 px-3 py-1 hover:bg-black/30">
+          Voltar ao Painel Opten
+        </button>
+      </div>
+    }
+
     <div class="flex min-h-screen overflow-x-hidden text-gray-800 transition-colors dark:text-gray-200">
       @if (menuAberto()) {
         <div class="fixed inset-0 z-40 bg-black/50 lg:hidden" (click)="menuAberto.set(false)"></div>
@@ -15,17 +26,24 @@ const TEMA = 'opten.tema';
 
       <aside class="fixed inset-y-0 left-0 z-50 w-64 transform border-r border-gray-100 bg-white transition-transform duration-300 ease-in-out dark:border-gray-800 dark:bg-gray-900 lg:static lg:translate-x-0"
              [class.translate-x-0]="menuAberto()" [class.-translate-x-full]="!menuAberto()">
-        <div class="flex items-center justify-between border-b border-gray-50 p-8 dark:border-gray-800">
+        <div class="flex items-center justify-between border-b border-gray-50 p-7 dark:border-gray-800">
           <div class="flex items-center gap-3">
-            <img src="logo.png" alt="Opt.en Fleet" class="h-11 w-11 object-contain rounded-[11px]" />
-            <span class="text-xl font-bold dark:text-white">Opt.en <span class="text-sm font-light text-emerald-500">Fleet</span></span>
+            <img src="logo.png" alt="Opt.en Fleet" class="h-11 w-11 rounded-[11px] object-contain" />
+            <div>
+              <span class="block text-xl font-bold leading-none dark:text-white">Opt.en <span class="text-sm font-light text-emerald-500">{{ auth.ehOptenAdmin() ? 'Admin' : 'Fleet' }}</span></span>
+              @if (auth.empresa(); as emp) {
+                <span class="mt-1 block max-w-[140px] truncate text-[10px] font-bold uppercase tracking-wider text-gray-400">{{ emp.nomeFantasia }}</span>
+              } @else if (auth.ehOptenAdmin()) {
+                <span class="mt-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-500">Opten Solution</span>
+              }
+            </div>
           </div>
           <button type="button" class="p-1 text-gray-400 lg:hidden" aria-label="Fechar menu" (click)="menuAberto.set(false)"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
         </div>
-        <nav class="mt-6" aria-label="Principal">
+        <nav class="mt-4" aria-label="Principal">
           @for (item of itens(); track item.rota) {
             <a [routerLink]="item.rota" routerLinkActive="active-link" (click)="menuAberto.set(false)"
-               class="flex w-full items-center gap-4 px-8 py-4 text-sm text-gray-400 transition-all hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-900/30 dark:hover:text-emerald-400">
+               class="flex w-full items-center gap-4 px-8 py-3.5 text-sm text-gray-400 transition-all hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-900/30 dark:hover:text-emerald-400">
               <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 @switch (item.icone) {
                   @case ('dashboard') { <rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/> }
@@ -34,6 +52,11 @@ const TEMA = 'opten.tema';
                   @case ('customer') { <circle cx="12" cy="8" r="5"/><path d="M3 21a9 9 0 0 1 18 0"/> }
                   @case ('pin') { <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/> }
                   @case ('chart') { <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-5 5"/> }
+                  @case ('shield') { <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/> }
+                  @case ('support') { <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/> }
+                  @case ('building') { <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/> }
+                  @case ('settings') { <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/> }
+                  @case ('audit') { <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 13h6M9 17h4"/> }
                 }
               </svg><span>{{ item.rotulo }}</span>
             </a>
@@ -41,13 +64,18 @@ const TEMA = 'opten.tema';
         </nav>
       </aside>
 
-      <main class="w-full max-w-full flex-1 p-6 md:p-12">
-        <header class="mb-10 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+      <main class="w-full max-w-full flex-1 p-4 sm:p-6 xl:p-10">
+        <header class="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div class="flex items-center gap-4">
             <button type="button" class="rounded-xl border border-gray-100 bg-white p-2 shadow-sm dark:border-gray-700 dark:bg-gray-800 lg:hidden" aria-label="Abrir menu" (click)="menuAberto.set(true)"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <div>
-              <h1 class="text-2xl font-bold leading-none tracking-tight text-gray-900 dark:text-white md:text-3xl">Fleet Manager</h1>
-              <p class="mt-1 text-xs text-gray-400">{{ auth.usuario()?.nome }} • {{ auth.usuario()?.nivelAcesso }}</p>
+              <h1 class="text-2xl font-bold leading-none tracking-tight text-gray-900 dark:text-white md:text-3xl">
+                {{ auth.ehOptenAdmin() ? 'Painel Opten Solution' : (auth.empresa()?.nomeFantasia || 'Fleet Manager') }}
+              </h1>
+              <p class="mt-1 text-xs text-gray-400">
+                {{ auth.usuario()?.nome }} • {{ auth.usuario()?.perfil }}
+                @if (auth.empresa(); as emp) { · Plano {{ emp.plano }} ({{ emp.status }}) }
+              </p>
             </div>
           </div>
           <div class="flex w-full items-center justify-between gap-4 sm:w-auto sm:justify-end">
@@ -58,7 +86,8 @@ const TEMA = 'opten.tema';
                 @else { <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/> }
               </svg>
             </button>
-            <div class="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-2 px-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+            <div class="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-2 px-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+                 [title]="'Logout automático após ' + auth.configuracaoSessao().timeoutInatividadeMin + ' min sem interação'">
               <div class="h-2 w-2 animate-pulse rounded-full bg-green-500"></div>
               <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">Sistema Ativo</span>
             </div>
@@ -67,30 +96,90 @@ const TEMA = 'opten.tema';
         </header>
         <div class="animate-fadeIn"><router-outlet /></div>
       </main>
-    </div>`,
+    </div>
+
+    @if (idle.avisoAberto()) {
+      <app-modal titulo="Você ainda está aí?" (fechar)="idle.continuarConectado()">
+        <div class="space-y-4">
+          <p class="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+            Por segurança, sua sessão será encerrada por inatividade em
+            <strong class="text-lg font-black text-emerald-600 dark:text-emerald-400">{{ tempoFormatado() }}</strong>.
+          </p>
+          <p class="text-xs text-gray-400">
+            Clique em <b>Continuar conectado</b> para manter sua sessão ativa sem perder seu trabalho.
+          </p>
+          <div class="mt-6 flex justify-end gap-3">
+            <button type="button"
+                    class="rounded-2xl border border-gray-200 px-5 py-2.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    (click)="idle.sairAgora()">
+              Sair agora
+            </button>
+            <button type="button"
+                    autofocus
+                    class="btn-primary"
+                    [disabled]="idle.confirmando()"
+                    (click)="idle.continuarConectado()">
+              {{ idle.confirmando() ? 'Renovando…' : 'Continuar conectado' }}
+            </button>
+          </div>
+        </div>
+      </app-modal>
+    }`,
 })
-export class Shell {
+export class Shell implements OnInit, OnDestroy {
   auth = inject(Auth);
+  idle = inject(IdleMonitor);
   menuAberto = signal(false);
   escuro = signal(this.temaSalvo());
 
-  itens = () => {
-    const base = [
+  tempoFormatado = computed(() => {
+    const s = Math.max(0, this.idle.segundosRestantes());
+    const min = Math.floor(s / 60);
+    const seg = s % 60;
+    return `${String(min).padStart(2, '0')}:${String(seg).padStart(2, '0')}`;
+  });
+
+  itens = computed(() => {
+    if (this.auth.ehOptenAdmin()) {
+      return [
+        { rota: '/admin/resumo', rotulo: 'Visão Geral', icone: 'dashboard' },
+        { rota: '/admin/empresas', rotulo: 'Empresas Clientes', icone: 'building' },
+        { rota: '/admin/chamados', rotulo: 'Chamados de Suporte', icone: 'support' },
+        { rota: '/admin/configuracoes', rotulo: 'Configurações', icone: 'settings' },
+        { rota: '/admin/auditoria', rotulo: 'Auditoria', icone: 'audit' },
+      ];
+    }
+    return [
       { rota: '/dashboard', rotulo: 'Visão Geral', icone: 'dashboard' },
-      ...(this.auth.ehGestor() ? [{ rota: '/veiculos', rotulo: 'Gestão de Veículos', icone: 'truck' }] : []),
-      { rota: '/colaboradores', rotulo: 'Funcionários', icone: 'users' },
-      { rota: '/clientes', rotulo: 'Clientes', icone: 'customer' },
-      { rota: '/rotas', rotulo: 'Gestão de Rotas', icone: 'pin' },
-      ...(this.auth.ehGestor() ? [{ rota: '/relatorios', rotulo: 'Relatórios', icone: 'chart' }] : []),
+      ...(this.auth.temPermissao('frota:ver') ? [{ rota: '/veiculos', rotulo: 'Gestão de Veículos', icone: 'truck' }] : []),
+      ...(this.auth.temPermissao('colaboradores:ver') ? [{ rota: '/colaboradores', rotulo: 'Funcionários', icone: 'users' }] : []),
+      ...(this.auth.temPermissao('clientes:ver') ? [{ rota: '/clientes', rotulo: 'Clientes', icone: 'customer' }] : []),
+      ...(this.auth.temPermissao('rotas:ver') ? [{ rota: '/rotas', rotulo: 'Gestão de Rotas', icone: 'pin' }] : []),
+      ...(this.auth.temPermissao('relatorios:ver') ? [{ rota: '/relatorios', rotulo: 'Relatórios', icone: 'chart' }] : []),
+      ...(this.auth.temPermissao('usuarios:ver') ? [{ rota: '/usuarios', rotulo: 'Usuários & Acessos', icone: 'shield' }] : []),
+      ...(this.auth.temPermissao('suporte:ver') ? [{ rota: '/suporte', rotulo: 'Suporte', icone: 'support' }] : []),
+      ...(this.auth.temPermissao('empresa:personalizar') ? [{ rota: '/empresa', rotulo: 'Minha Empresa', icone: 'building' }] : []),
     ];
-    return base;
-  };
+  });
 
   constructor() {
     effect(() => {
       document.documentElement.classList.toggle('dark', this.escuro());
       try { localStorage.setItem(TEMA, this.escuro() ? 'escuro' : 'claro'); } catch { /* ignore */ }
     });
+  }
+
+  ngOnInit() {
+    this.idle.iniciar();
+    this.auth.sincronizarPerfil().subscribe({ error: () => {} });
+  }
+
+  ngOnDestroy() {
+    this.idle.parar();
+  }
+
+  sairAcessoAssistido() {
+    this.auth.encerrarAcessoAssistido().subscribe();
   }
 
   alternarTema() { this.escuro.update((v) => !v); }

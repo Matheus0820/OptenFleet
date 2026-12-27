@@ -13,47 +13,101 @@ const servidor = app.listen(0);
 const base = `http://127.0.0.1:${servidor.address().port}`;
 test.after(() => servidor.close());
 
-const token = (nivelAcesso) => jwt.sign({ id: '64b000000000000000000001', nivelAcesso }, process.env.JWT_SECRET);
-const chamar = (caminho, { metodo = 'GET', corpo, nivel, headers = {} } = {}) =>
+const EMPRESA_A = '64b000000000000000000010';
+const token = ({ nivelAcesso = 'Gestor', escopo = 'EMPRESA', empresaId = EMPRESA_A, perfil, permissoes } = {}) =>
+    jwt.sign({
+        id: '64b000000000000000000001',
+        nome: 'Teste',
+        escopo,
+        empresaId,
+        nivelAcesso,
+        ...(perfil && { perfil }),
+        ...(permissoes && { permissoes }),
+    }, process.env.JWT_SECRET);
+
+const chamar = (caminho, { metodo = 'GET', corpo, auth, headers = {} } = {}) =>
     fetch(base + caminho, {
         method: metodo,
         headers: {
             'Content-Type': 'application/json',
-            ...(nivel && { Authorization: `Bearer ${token(nivel)}` }),
+            ...(auth && { Authorization: `Bearer ${typeof auth === 'string' ? auth : token(auth)}` }),
             ...headers,
         },
         body: corpo && JSON.stringify(corpo),
     });
 
-test('rotas protegidas exigem token', async () => {
-    for (const c of ['/api/clientes', '/api/frota', '/api/rotas', '/api/dashboard', '/api/usuarios']) {
+test('rotas protegidas exigem token (incluindo POST /api/usuarios agora fechado e /api/admin)', async () => {
+    for (const c of ['/api/clientes', '/api/frota', '/api/rotas', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes']) {
         assert.equal((await chamar(c)).status, 401, c);
     }
+    assert.equal((await chamar('/api/usuarios', { metodo: 'POST', corpo: { nome: 'X', email: 'x@x.com', senha: 'senha123' } })).status, 401);
     const ruim = await fetch(base + '/api/clientes', { headers: { Authorization: 'Bearer lixo' } });
     assert.equal(ruim.status, 401);
 });
 
-test('Colaborador não escreve em clientes/frota/rotas nem lê frota', async () => {
-    assert.equal((await chamar('/api/clientes', { metodo: 'POST', nivel: 'Colaborador', corpo: {} })).status, 403);
-    assert.equal((await chamar('/api/frota', { nivel: 'Colaborador' })).status, 403);
-    assert.equal((await chamar('/api/rotas', { metodo: 'POST', nivel: 'Colaborador', corpo: {} })).status, 403);
-    assert.equal((await chamar('/api/relatorios/emissoes', { nivel: 'Colaborador' })).status, 403);
+test('RBAC: Colaborador/Técnico não escreve em clientes/frota/rotas nem lê frota ou relatórios', async () => {
+    const colab = { nivelAcesso: 'Colaborador', perfil: 'TECNICO_CAMPO' };
+    assert.equal((await chamar('/api/clientes', { metodo: 'POST', auth: colab, corpo: {} })).status, 403);
+    assert.equal((await chamar('/api/frota', { auth: colab })).status, 403);
+    assert.equal((await chamar('/api/rotas', { metodo: 'POST', auth: colab, corpo: {} })).status, 403);
+    assert.equal((await chamar('/api/relatorios/emissoes', { auth: colab })).status, 403);
+    assert.equal((await chamar('/api/usuarios', { auth: colab })).status, 403);
+});
+
+test('Multi-Tenant & Opten Admin: empresa não acessa /api/admin e usuário sem empresaId é barrado no tenantGuard', async () => {
+    const gestorEmpresa = { nivelAcesso: 'Gestor', perfil: 'ADMIN_EMPRESA', escopo: 'EMPRESA', empresaId: EMPRESA_A };
+    assert.equal((await chamar('/api/admin/resumo', { auth: gestorEmpresa })).status, 403);
+    assert.equal((await chamar('/api/admin/configuracoes', { auth: gestorEmpresa })).status, 403);
+    assert.equal((await chamar('/api/admin/empresas', { auth: gestorEmpresa })).status, 403);
+
+    const semEmpresa = { nivelAcesso: 'Gestor', escopo: 'EMPRESA', empresaId: null };
+    assert.equal((await chamar('/api/clientes', { auth: semEmpresa })).status, 403);
+
+    const optenAdmin = { nivelAcesso: 'Gestor', escopo: 'OPTEN_ADMIN', empresaId: null, perfil: 'OPTEN_ADMIN' };
+    // Opten Admin sem Acesso Assistido não entra diretamente nas rotas de tenant.
+    assert.equal((await chamar('/api/clientes', { auth: optenAdmin })).status, 403);
 });
 
 test('validação: veículo, cliente, rota e usuário inválidos retornam 400 com detalhes', async () => {
-    const veic = await chamar('/api/frota', { metodo: 'POST', nivel: 'Gestor', corpo: { marca: 'F', placa: 'x', categoria: 'Carga' } });
+    const gestor = { nivelAcesso: 'Gestor', perfil: 'ADMIN_EMPRESA' };
+    const veic = await chamar('/api/frota', { metodo: 'POST', auth: gestor, corpo: { marca: 'F', placa: 'x', categoria: 'Carga' } });
     assert.equal(veic.status, 400);
     const campos = (await veic.json()).erros.map((e) => e.path);
     for (const c of ['modelo', 'categoria', 'placa', 'capacidadeCarga', 'quilometroPorLitro']) assert.ok(campos.includes(c), c);
 
-    const cli = await chamar('/api/clientes', { metodo: 'POST', nivel: 'Gestor', corpo: { nome: 'A', tipoServico: 'Outro', urlMaps: 'não é url' } });
+    const cli = await chamar('/api/clientes', { metodo: 'POST', auth: gestor, corpo: { nome: 'A', tipoServico: 'Outro', urlMaps: 'não é url' } });
     assert.equal(cli.status, 400);
 
-    const rota = await chamar('/api/rotas', { metodo: 'POST', nivel: 'Gestor', corpo: { nome: 'R', horizonte: 'Anual' } });
+    const rota = await chamar('/api/rotas', { metodo: 'POST', auth: gestor, corpo: { nome: 'R', horizonte: 'Anual' } });
     assert.equal(rota.status, 400);
 
-    const user = await chamar('/api/usuarios', { metodo: 'POST', corpo: { nome: 'Ana', email: 'x', senha: 'abcdef' } });
+    const user = await chamar('/api/usuarios', { metodo: 'POST', auth: gestor, corpo: { nome: 'Ana', email: 'x', senha: 'abcdef' } });
     assert.equal(user.status, 400);
+
+    const userComColabInvalido = await chamar('/api/usuarios', {
+        metodo: 'POST', auth: gestor,
+        corpo: { nome: 'Ana', email: 'ana@opten.com', senha: 'senha123', criarColaborador: { funcao: 'Invalida', horaInicioExpediente: 25 } },
+    });
+    assert.equal(userComColabInvalido.status, 400);
+
+    const colabComUserInvalido = await chamar('/api/colaboradores', {
+        metodo: 'POST', auth: gestor,
+        corpo: { nome: 'Marcos', funcao: 'Técnico', horaInicioExpediente: 8, criarUsuario: { email: 'invalido', senha: 'abc' } },
+    });
+    assert.equal(colabComUserInvalido.status, 400);
+});
+
+test('onboarding exige aceite dos Termos de Uso e retorna documentos legais públicos', async () => {
+    const docs = await chamar('/api/legal/documentos-ativos');
+    assert.equal(docs.status, 200);
+    const body = await docs.json();
+    assert.ok(body.termosUso.hashDocumento && body.politicaPrivacidade.hashDocumento);
+
+    const semAceite = await chamar('/api/onboarding/empresa', {
+        metodo: 'POST',
+        corpo: { nomeFantasia: 'Teste', nomeAdmin: 'Ana', email: 'ana@teste.com', senha: 'senha1234', aceiteTermos: false },
+    });
+    assert.equal(semAceite.status, 400);
 });
 
 test('login sem corpo válido é 400 e rota /api desconhecida é 404 JSON', async () => {
@@ -64,8 +118,8 @@ test('login sem corpo válido é 400 e rota /api desconhecida é 404 JSON', asyn
 });
 
 test('PATCH aceita corpo parcial: não devolve erro de campo obrigatório', async () => {
-    // Sem MongoDB nos testes, o que importa é não ser barrado pela validação (erros[]).
-    const r = await chamar('/api/frota/ID_INVALIDO', { metodo: 'PATCH', nivel: 'Gestor', corpo: { marca: 'Fiat' } });
+    const gestor = { nivelAcesso: 'Gestor', perfil: 'ADMIN_EMPRESA' };
+    const r = await chamar('/api/frota/ID_INVALIDO', { metodo: 'PATCH', auth: gestor, corpo: { marca: 'Fiat' } });
     assert.equal((await r.json()).erros, undefined);
 });
 
@@ -74,6 +128,7 @@ test('hardening Fase 0: /api/saude reporta 503 quando MongoDB não está conecta
     assert.equal(r.status, 503);
     assert.deepEqual(await r.json(), { status: 'degraded', database: 'disconnected' });
     assert.ok(r.headers.get('content-security-policy')?.includes("default-src 'self'"));
+    assert.equal(r.headers.get('x-frame-options'), 'DENY');
     assert.ok(r.headers.get('x-request-id'));
 });
 

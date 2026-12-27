@@ -1,0 +1,39 @@
+import mongoose from 'mongoose';
+
+export const STATUS_EMPRESA = ['TRIAL', 'ATIVA', 'SUSPENSA'];
+export const PLANOS_EMPRESA = ['Starter', 'Pro', 'Enterprise'];
+
+export const LIMITES_POR_PLANO = {
+    Starter: { maxVeiculos: 5, maxUsuarios: 3, maxRotasMes: 30 },
+    Pro: { maxVeiculos: 20, maxUsuarios: 15, maxRotasMes: 200 },
+    Enterprise: { maxVeiculos: 500, maxUsuarios: 200, maxRotasMes: 5000 },
+};
+
+const empresaSchema = new mongoose.Schema({
+    razaoSocial: { type: String, required: [true, 'A razão social é obrigatória.'], trim: true },
+    nomeFantasia: { type: String, required: [true, 'O nome fantasia é obrigatório.'], trim: true },
+    cnpj: { type: String, trim: true, default: null },
+    status: { type: String, enum: STATUS_EMPRESA, default: 'TRIAL' },
+    plano: { type: String, enum: PLANOS_EMPRESA, default: 'Starter' },
+    limites: {
+        maxVeiculos: { type: Number, default: 5, min: 1 },
+        maxUsuarios: { type: Number, default: 3, min: 1 },
+        maxRotasMes: { type: Number, default: 30, min: 1 },
+    },
+    trialAte: { type: Date, default: null },
+    deposito: {
+        nome: { type: String, trim: true, default: 'Depósito Principal' },
+        latitude: { type: Number, default: -5.843444, min: -90, max: 90 },
+        longitude: { type: Number, default: -35.199407, min: -180, max: 180 },
+    },
+    tema: {
+        corPrimaria: { type: String, default: '#10b981', trim: true },
+        corSecundaria: { type: String, default: '#059669', trim: true },
+        modoPadrao: { type: String, enum: ['claro', 'escuro'], default: 'claro' },
+    },
+    ativo: { type: Boolean, default: true },
+}, { timestamps: true });
+
+empresaSchema.index({ cnpj: 1 }, { unique: true, partialFilterExpression: { cnpj: { $type: 'string', $gt: '' } } });
+
+export default mongoose.model('Empresa', empresaSchema);

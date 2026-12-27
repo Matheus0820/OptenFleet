@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, gestorGuard } from './core/auth';
+import { authGuard, empresaGuard, optenAdminGuard, permissaoGuard } from './core/auth';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', loadComponent: () => import('./pages/landing').then((m) => m.Landing) },
@@ -9,12 +9,17 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./shared/shell').then((m) => m.Shell),
     children: [
-      { path: 'dashboard', loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard) },
-      { path: 'veiculos', canActivate: [gestorGuard], loadComponent: () => import('./pages/veiculos').then((m) => m.Veiculos) },
-      { path: 'colaboradores', loadComponent: () => import('./pages/colaboradores').then((m) => m.Colaboradores) },
-      { path: 'clientes', loadComponent: () => import('./pages/clientes').then((m) => m.Clientes) },
-      { path: 'rotas', loadComponent: () => import('./pages/rotas').then((m) => m.Rotas) },
-      { path: 'relatorios', canActivate: [gestorGuard], loadComponent: () => import('./pages/relatorios').then((m) => m.Relatorios) },
+      { path: 'admin', pathMatch: 'full', redirectTo: 'admin/resumo' },
+      { path: 'admin/:secao', canActivate: [optenAdminGuard], loadComponent: () => import('./pages/admin-opten').then((m) => m.AdminOpten) },
+      { path: 'dashboard', canActivate: [empresaGuard], loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard) },
+      { path: 'veiculos', canActivate: [permissaoGuard('frota:ver')], loadComponent: () => import('./pages/veiculos').then((m) => m.Veiculos) },
+      { path: 'colaboradores', canActivate: [permissaoGuard('colaboradores:ver')], loadComponent: () => import('./pages/colaboradores').then((m) => m.Colaboradores) },
+      { path: 'clientes', canActivate: [permissaoGuard('clientes:ver')], loadComponent: () => import('./pages/clientes').then((m) => m.Clientes) },
+      { path: 'rotas', canActivate: [permissaoGuard('rotas:ver')], loadComponent: () => import('./pages/rotas').then((m) => m.Rotas) },
+      { path: 'relatorios', canActivate: [permissaoGuard('relatorios:ver')], loadComponent: () => import('./pages/relatorios').then((m) => m.Relatorios) },
+      { path: 'usuarios', canActivate: [permissaoGuard('usuarios:ver')], loadComponent: () => import('./pages/usuarios').then((m) => m.Usuarios) },
+      { path: 'suporte', canActivate: [permissaoGuard('suporte:ver')], loadComponent: () => import('./pages/suporte').then((m) => m.Suporte) },
+      { path: 'empresa', canActivate: [permissaoGuard('empresa:personalizar')], loadComponent: () => import('./pages/empresa').then((m) => m.EmpresaPage) },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],
   },

@@ -24,6 +24,13 @@ import { Alerta } from '../shared/ui';
           <p class="mt-2 text-5xl font-black text-emerald-500">{{ d.reducaoMensalCo2Kg | number: '1.0-1' }} kg</p>
           <p class="mt-2 text-xs text-gray-400">Economia frente a atender cada cliente em viagem individual · emissão planejada no mês: {{ d.emissaoMensalCo2Kg | number: '1.0-1' }} kg</p>
         </div>
+        @if (d.assinatura; as a) {
+          <div class="card grid grid-cols-1 gap-4 p-6 sm:grid-cols-3">
+            <div><p class="label">Veículos (Plano {{ a.plano }})</p><p class="text-lg font-black dark:text-white">{{ a.uso.veiculos }} / {{ a.limites.maxVeiculos }}</p></div>
+            <div><p class="label">Usuários com login</p><p class="text-lg font-black dark:text-white">{{ a.uso.usuarios }} / {{ a.limites.maxUsuarios }}</p></div>
+            <div><p class="label">Rotas geradas no mês</p><p class="text-lg font-black dark:text-white">{{ a.uso.rotasMes }} / {{ a.limites.maxRotasMes }}</p></div>
+          </div>
+        }
       </div>
     } @else if (!erro()) {
       <p class="text-sm text-gray-400">Carregando…</p>
