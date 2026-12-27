@@ -10,11 +10,18 @@ const router = Router();
 
 router.use(authenticator, tenantGuard());
 
+router.get('/jornada/resumo', requirePermission('colaboradores:ver'), ColaboradorController.resumoJornada);
+router.delete('/jornada/:registroId', requirePermission('colaboradores:gerenciar'), ColaboradorController.removerJornada);
+
 router.get('/', requirePermission('colaboradores:ver'), ColaboradorController.findAll);
 router.post('/', requirePermission('colaboradores:gerenciar'), validatorColaboradores, verificarErros, ColaboradorController.create);
 router.get('/:id', requirePermission('colaboradores:ver'), ColaboradorController.findById);
 router.put('/:id', requirePermission('colaboradores:gerenciar'), validatorColaboradores, verificarErros, ColaboradorController.put);
 router.patch('/:id', requirePermission('colaboradores:gerenciar'), regrasValidacaoColaboradorPatch, verificarErros, ColaboradorController.patch);
 router.delete('/:id', requirePermission('colaboradores:gerenciar'), ColaboradorController.delete);
+
+router.post('/:id/jornada', requirePermission('colaboradores:gerenciar'), ColaboradorController.registrarJornada);
+router.post('/:id/ausencias', requirePermission('colaboradores:gerenciar'), ColaboradorController.adicionarAusencia);
+router.delete('/:id/ausencias/:ausenciaId', requirePermission('colaboradores:gerenciar'), ColaboradorController.removerAusencia);
 
 export default router;

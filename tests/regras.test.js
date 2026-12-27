@@ -14,6 +14,10 @@ import {
     verificarAssinaturaRelatorio,
 } from '../src/services/assinatura.service.js';
 import { montarBufferPlanilha } from '../src/services/planilha-relatorio.service.js';
+import { FrotaDto } from '../src/dtos/frota.dto.js';
+import { classificarSemaforoOcupacao } from '../src/services/jornada.service.js';
+import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service.js';
+import { detectarPropulsaoFipe, estimarFichaFipe } from '../src/services/fipe.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -132,4 +136,70 @@ test('Fase 2 planilha Excel (.xlsx): gera workbook válido com abas de resumo, e
     // Assinatura ZIP/OOXML ("PK\x03\x04")
     assert.equal(buf[0], 0x50);
     assert.equal(buf[1], 0x4b);
+});
+
+test('Fase 3 FrotaDto: veículo elétrico tem emissão zero e usa autonomiaBaseKm; combustão preserva multigás', () => {
+    const ev = new FrotaDto({
+        id: 'ev1', marca: 'Renault', modelo: 'Kangoo E-Tech', propulsao: 'ELETRICO',
+        categoria: 'Insumos', anoFabricacao: 2025, placa: 'ELV1A23', capacidadeCarga: 8,
+        capacidadeBateriaKwh: 45, consumoKwhPorKm: 0.214, autonomiaBaseKm: 210, alturaMetros: 1.86,
+        emissoes: { co2GPorKm: 120, noxGPorKm: 0.5, coGPorKm: 0.5, mpGPorKm: 0.01 },
+    });
+    assert.equal(ev.emissaoCo2KgPorKm, 0);
+    assert.deepEqual(ev.emissoes, { co2GPorKm: 0, noxGPorKm: 0, coGPorKm: 0, mpGPorKm: 0 });
+    assert.equal(ev.autonomiaKm, 210);
+    assert.equal(ev.alturaMetros, 1.86);
+
+    const diesel = new FrotaDto({
+        id: 'd1', marca: 'Toyota', modelo: 'Hilux', propulsao: 'DIESEL',
+        categoria: 'Insumos', anoFabricacao: 2024, placa: 'OPT2A25', capacidadeCarga: 12,
+        capacidadeMaximaTanque: 80, quilometroPorLitro: 10, alturaMetros: 1.82,
+        emissoes: { co2GPorKm: 238, noxGPorKm: 0.08, coGPorKm: 0.22, mpGPorKm: 0.005 },
+    });
+    assert.equal(diesel.emissaoCo2KgPorKm, 0.238);
+    assert.equal(diesel.autonomiaKm, 800);
+    assert.equal(diesel.emissoes.noxGPorKm, 0.08);
+});
+
+test('Fase 3 Catálogo PBEV & Semáforo de Ocupação: integridade da base e classificação de faixas', () => {
+    const catalogo = lerCatalogoBaseArquivo();
+    assert.ok(Array.isArray(catalogo) && catalogo.length >= 1000);
+    const eletricos = catalogo.filter((v) => v.propulsao === 'ELETRICO');
+    assert.ok(eletricos.length >= 150);
+    for (const ev of eletricos) {
+        assert.equal(ev.emissoes.co2GPorKm, 0, ev.modelo);
+        assert.ok(ev.autonomiaBaseKm >= 60, ev.modelo);
+    }
+
+    assert.equal(classificarSemaforoOcupacao(30), 'OCIOSO');
+    assert.equal(classificarSemaforoOcupacao(50), 'SAUDAVEL');
+    assert.equal(classificarSemaforoOcupacao(85), 'SAUDAVEL');
+    assert.equal(classificarSemaforoOcupacao(92), 'ATENCAO');
+    assert.equal(classificarSemaforoOcupacao(105), 'HORA_EXTRA');
+});
+
+test('Fase 3 FIPE Híbrido: detecta propulsão e estima ficha para caminhão diesel e carro elétrico', () => {
+    assert.equal(detectarPropulsaoFipe('Diesel', 'Sprinter 416 Furgão'), 'DIESEL');
+    assert.equal(detectarPropulsaoFipe('Elétrico', 'BYD Dolphin EV'), 'ELETRICO');
+    assert.equal(detectarPropulsaoFipe('Gasolina', 'Corolla Altis Hybrid'), 'HIBRIDO');
+
+    const caminhao = estimarFichaFipe({ brand: 'Mercedes-Benz', model: 'Accelo 815', modelYear: 2021, fuel: 'Diesel', codeFipe: '509220-1' }, 'trucks');
+    assert.equal(caminhao.propulsao, 'DIESEL');
+    assert.equal(caminhao.categoriaSugerida, 'Insumos');
+    assert.equal(caminhao.origemDados, 'FIPE_ESTIMADO');
+    assert.ok(caminhao.alturaMetros >= 2.8 && caminhao.autonomiaBaseKm > 500);
+
+    const ev = estimarFichaFipe({ brand: 'BYD', model: 'Dolphin Mini EV', modelYear: 2025, fuel: 'Elétrico', codeFipe: '095012-1' }, 'cars');
+    assert.equal(ev.propulsao, 'ELETRICO');
+    assert.equal(ev.emissoes.co2GPorKm, 0);
+
+    const moto = estimarFichaFipe({ brand: 'Honda', model: 'CG 160 Cargo', modelYear: 2025, fuel: 'Flex', codeFipe: '811132-0' }, 'motorcycles');
+    assert.equal(moto.propulsao, 'FLEX');
+    assert.equal(moto.categoriaSugerida, 'Insumos');
+    assert.equal(moto.alturaMetros, 1.15);
+    assert.ok(moto.consumoKmPorL >= 35 && moto.autonomiaBaseKm >= 400);
+
+    const motoEv = estimarFichaFipe({ brand: 'Voltz', model: 'EVS Work', modelYear: 2024, fuel: 'Elétrico', codeFipe: '899001-0' }, 'motorcycles');
+    assert.equal(motoEv.propulsao, 'ELETRICO');
+    assert.equal(motoEv.emissoes.co2GPorKm, 0);
 });

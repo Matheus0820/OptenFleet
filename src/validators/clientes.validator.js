@@ -3,7 +3,14 @@ import { campo } from './helpers.js';
 
 const regras = (patch) => [
     campo(patch, 'nome', 'O nome do Cliente').trim().isLength({ min: 2 }).withMessage('O nome deve ter no mínimo 2 caracteres'),
-    campo(patch, 'tipoServico', 'O Tipo de Serviço').isIn(['Instalação', 'Manutenção']).withMessage('O Tipo de Serviço deve ser: Instalação ou Manutenção'),
+    body('tipoServicoId').optional({ values: 'falsy' }).isMongoId().withMessage('tipoServicoId inválido'),
+    ...(patch ? [
+        body('tipoServico').optional().trim().isLength({ min: 2, max: 60 }).withMessage('O Tipo de Serviço deve ter entre 2 e 60 caracteres'),
+    ] : [
+        body('tipoServico').if((_v, { req }) => !req.body?.tipoServicoId)
+            .notEmpty().withMessage('O Tipo de Serviço é obrigatório')
+            .trim().isLength({ min: 2, max: 60 }).withMessage('O Tipo de Serviço deve ter entre 2 e 60 caracteres'),
+    ]),
     campo(patch, 'urlMaps', 'A URL do Maps').trim().isURL({ protocols: ['http', 'https'], require_protocol: true }).withMessage('A URL do Maps deve ser um link http(s) válido'),
     body('latitude').optional().isFloat({ min: -90, max: 90 }).withMessage('Latitude inválida').toFloat(),
     body('longitude').optional().isFloat({ min: -180, max: 180 }).withMessage('Longitude inválida').toFloat(),

@@ -12,6 +12,20 @@ export class ColaboradorDto {
         this.horaFimExpediente = colaborador.horaFimExpediente;
         this.horasTrabalhoPorDia = colaborador.horasTrabalhoPorDia;
         this.cargaSemanalHoras = colaborador.horasTrabalhoPorDia * 5; // 5 dias úteis
+        this.habilidades = Array.isArray(colaborador.habilidades) ? colaborador.habilidades : [];
+        this.podeDirigir = Boolean(colaborador.podeDirigir);
+        this.categoriaCnh = colaborador.categoriaCnh ?? '';
+        this.custoHora = colaborador.custoHora ?? 0;
+        this.metaUtilizacaoPct = colaborador.metaUtilizacaoPct ?? 80;
+        this.ausencias = Array.isArray(colaborador.ausencias)
+            ? colaborador.ausencias.map((a) => ({
+                id: String(a._id ?? a.id),
+                tipo: a.tipo,
+                dataInicio: a.dataInicio,
+                dataFim: a.dataFim,
+                motivo: a.motivo ?? '',
+            }))
+            : [];
         this.ativo = colaborador.ativo ?? true;
     }
 }

@@ -1,6 +1,7 @@
 import { body } from 'express-validator';
 import { campo } from './helpers.js';
 import { PERFIS_EMPRESA, PERMISSOES } from '../config/permissoes.js';
+import { CATEGORIAS_CNH } from '../models/colaboradores.model.js';
 
 const regras = (patch) => [
     // Colaborador pode ser cadastrado COM usuário existente, CRIANDO um novo acesso ou SEM login.
@@ -12,6 +13,12 @@ const regras = (patch) => [
     campo(patch, 'horaInicioExpediente', 'A hora de início do expediente')
         .isInt({ min: 0, max: 23 }).withMessage('A hora de início deve ser um inteiro entre 0 e 23').toInt(),
     body('ativo').optional().isBoolean().withMessage('ativo deve ser booleano'),
+    // Qualificações, CNH e parâmetros de jornada (Fase 3)
+    body('habilidades').optional().isArray().withMessage('habilidades deve ser uma lista'),
+    body('podeDirigir').optional().isBoolean().withMessage('podeDirigir deve ser booleano'),
+    body('categoriaCnh').optional().isIn(CATEGORIAS_CNH).withMessage('Categoria de CNH inválida'),
+    body('custoHora').optional({ values: 'null' }).isFloat({ min: 0 }).withMessage('Custo por hora inválido').toFloat(),
+    body('metaUtilizacaoPct').optional({ values: 'null' }).isInt({ min: 30, max: 100 }).withMessage('Meta de utilização deve ser entre 30% e 100%').toInt(),
     // Criação integrada de conta de acesso ao criar/editar colaborador.
     body('criarUsuario').optional({ values: 'null' }).isObject().withMessage('criarUsuario deve ser um objeto'),
     body('criarUsuario.email').if(body('criarUsuario').exists({ values: 'null' }))

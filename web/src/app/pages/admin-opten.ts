@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -6,12 +6,12 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
-import { AdminResumo, AuditLogItem, AuditLogResposta, ChamadoSuporte, ConfiguracaoSistema, EmpresaResumo } from '../core/models';
-import { Alerta, DatePickerPtBr, Modal, PasswordInput } from '../shared/ui';
+import { AdminCatalogoResposta, AdminResumo, AuditLogItem, AuditLogResposta, CatalogoVeiculoSpec, ChamadoSuporte, ConfiguracaoSistema, EmpresaResumo, Propulsao } from '../core/models';
+import { Alerta, ConfirmModal, DatePickerPtBr, Modal, PasswordInput } from '../shared/ui';
 
-type AbaAdmin = 'resumo' | 'empresas' | 'chamados' | 'configuracoes' | 'auditoria';
+type AbaAdmin = 'resumo' | 'empresas' | 'catalogo' | 'chamados' | 'configuracoes' | 'auditoria';
 
-const ABAS_VALIDAS = new Set<AbaAdmin>(['resumo', 'empresas', 'chamados', 'configuracoes', 'auditoria']);
+const ABAS_VALIDAS = new Set<AbaAdmin>(['resumo', 'empresas', 'catalogo', 'chamados', 'configuracoes', 'auditoria']);
 
 const ROTULOS_ACOES: Record<string, string> = {
   LOGIN: 'Login realizado',
@@ -35,6 +35,13 @@ const ROTULOS_ACOES: Record<string, string> = {
   CONVIDAR_USUARIO: 'Convite de usuário enviado',
   GERAR_ROTA: 'Rota otimizada gerada',
   REMOVER_ROTA: 'Rota removida',
+  CRIAR_TIPO_SERVICO: 'Tipo de serviço criado',
+  ATUALIZAR_TIPO_SERVICO: 'Tipo de serviço atualizado',
+  REMOVER_TIPO_SERVICO: 'Tipo de serviço removido',
+  ADMIN_CRIAR_CATALOGO: 'Veículo adicionado ao catálogo global',
+  ADMIN_ATUALIZAR_CATALOGO: 'Veículo atualizado no catálogo global',
+  ADMIN_REMOVER_CATALOGO: 'Veículo removido do catálogo global',
+  ADMIN_IMPORTAR_CATALOGO: 'Tabela PBEV importada no catálogo',
 };
 
 const ROTULOS_RECURSOS: Record<string, string> = {
@@ -46,6 +53,8 @@ const ROTULOS_RECURSOS: Record<string, string> = {
   ConviteUsuario: 'Convite de Usuário',
   RelatorioAssinado: 'Relatório Assinado',
   Rota: 'Rota',
+  TipoServico: 'Tipo de Serviço',
+  CatalogoVeiculo: 'Catálogo de Veículos',
 };
 
 const ROTULOS_ESCOPOS: Record<string, string> = {
@@ -63,6 +72,10 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
     titulo: 'Empresas Clientes',
     subtitulo: 'Cadastre tenants, ajuste planos/limites ou inicie Acesso Assistido auditado para suporte.',
   },
+  catalogo: {
+    titulo: 'Catálogo Global de Veículos (INMETRO PBEV)',
+    subtitulo: 'Gerencie os modelos disponíveis para todas as empresas ou importe novas tabelas oficiais do INMETRO (PDF/CSV/JSON).',
+  },
   chamados: {
     titulo: 'Chamados de Suporte',
     subtitulo: 'Atenda solicitações das empresas clientes e registre notas internas da equipe Opten.',
@@ -79,7 +92,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
 
 @Component({
   selector: 'app-admin-opten',
-  imports: [FormsModule, DatePipe, Alerta, Modal, DatePickerPtBr, PasswordInput],
+  imports: [FormsModule, DatePipe, DecimalPipe, Alerta, Modal, ConfirmModal, DatePickerPtBr, PasswordInput],
   template: `
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -88,6 +101,12 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
       </div>
       @if (aba() === 'empresas') {
         <button class="btn-primary" type="button" (click)="abrirNovaEmpresa()">+ Cadastrar Empresa</button>
+      }
+      @if (aba() === 'catalogo') {
+        <div class="flex flex-wrap items-center gap-2">
+          <button class="btn-dark" type="button" (click)="abrirImportarCatalogo()">Importar PBEV (PDF/CSV)</button>
+          <button class="btn-primary" type="button" (click)="abrirNovoCatalogo()">+ Novo Modelo</button>
+        </div>
       }
       @if (aba() === 'auditoria') {
         <button class="btn-dark" type="button" [disabled]="carregandoAudit()" (click)="carregarAuditoria()">
@@ -493,6 +512,217 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
       </app-modal>
     }
 
+    <!-- 2B. CATÁLOGO GLOBAL DE VEÍCULOS (PBEV) -->
+    @if (aba() === 'catalogo') {
+      <div class="mt-4 space-y-5">
+        @if (catalogoResp(); as cr) {
+          <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div class="card p-5">
+              <p class="label">Total no Catálogo</p>
+              <p class="text-3xl font-black text-gray-800 dark:text-white">{{ cr.resumo.total | number: '1.0-0' }}</p>
+              <p class="mt-0.5 text-[11px] text-gray-400">Modelos/versões/anos</p>
+            </div>
+            <div class="card p-5">
+              <p class="label text-emerald-600 dark:text-emerald-400">100% Elétricos</p>
+              <p class="text-3xl font-black text-emerald-600 dark:text-emerald-400">{{ cr.resumo.eletricos }}</p>
+              <p class="mt-0.5 text-[11px] text-gray-400">Emissão zero local</p>
+            </div>
+            <div class="card p-5">
+              <p class="label text-cyan-600 dark:text-cyan-400">Híbridos (HEV/PHEV)</p>
+              <p class="text-3xl font-black text-cyan-600 dark:text-cyan-400">{{ cr.resumo.hibridos }}</p>
+              <p class="mt-0.5 text-[11px] text-gray-400">Baixo consumo urbano</p>
+            </div>
+            <div class="card p-5">
+              <p class="label">Combustão (Flex/Diesel/Gas)</p>
+              <p class="text-3xl font-black text-gray-800 dark:text-white">{{ cr.resumo.combustao }}</p>
+              <p class="mt-0.5 text-[11px] text-gray-400">Com dados PROCONVE</p>
+            </div>
+          </div>
+        }
+
+        <div class="card p-4">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div class="sm:col-span-6">
+              <label class="label" for="catAdminBusca">Pesquisar marca, modelo, versão ou fonte</label>
+              <input id="catAdminBusca" class="input" name="catAdminBusca" [(ngModel)]="filtroCat.q"
+                     (keydown.enter)="buscarCatalogoAdmin(1)"
+                     placeholder="Ex.: BYD Dolphin, Toyota Hilux, Kangoo…" />
+            </div>
+            <div class="sm:col-span-4">
+              <label class="label" for="catAdminProp">Propulsão</label>
+              <select id="catAdminProp" class="input" name="catAdminProp" [(ngModel)]="filtroCat.propulsao" (ngModelChange)="buscarCatalogoAdmin(1)">
+                <option value="">Todas as propulsões</option>
+                <option value="ELETRICO">Elétrico (BEV)</option>
+                <option value="HIBRIDO">Híbrido (HEV / PHEV)</option>
+                <option value="DIESEL">Diesel</option>
+                <option value="FLEX">Flex</option>
+                <option value="GASOLINA">Gasolina</option>
+              </select>
+            </div>
+            <div class="flex items-end sm:col-span-2">
+              <button type="button" class="btn-primary w-full justify-center" [disabled]="carregandoCat()" (click)="buscarCatalogoAdmin(1)">
+                {{ carregandoCat() ? 'Buscando…' : 'Filtrar' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card overflow-x-auto">
+          <table class="w-full min-w-[840px] text-left text-sm">
+            <thead class="bg-gray-50 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:bg-gray-800">
+              <tr>
+                <th class="th">Modelo & Versão</th>
+                <th class="th">Ano</th>
+                <th class="th">Propulsão</th>
+                <th class="th">Autonomia & Consumo</th>
+                <th class="th">Emissões CO₂</th>
+                <th class="th">Fonte</th>
+                <th class="th text-center">Ações</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+              @for (item of catalogoResp()?.itens ?? []; track item.id) {
+                <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/50">
+                  <td class="px-6 py-3.5">
+                    <p class="font-bold text-gray-800 dark:text-white">{{ item.marca }} {{ item.modelo }}</p>
+                    <p class="text-[11px] text-gray-400">{{ item.versao }} · {{ item.categoriaSugerida }} · {{ item.alturaMetros | number: '1.2-2' }}m</p>
+                  </td>
+                  <td class="px-6 py-3.5 font-mono text-xs font-bold text-gray-600 dark:text-gray-300">{{ item.ano }}</td>
+                  <td class="px-6 py-3.5">
+                    <span class="badge gap-1" [class]="classePropulsaoCat(item.propulsao)">
+                      @if (item.propulsao === 'ELETRICO') {
+                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
+                      }
+                      {{ item.propulsao }}
+                    </span>
+                  </td>
+                  <td class="px-6 py-3.5 text-xs text-gray-600 dark:text-gray-300">
+                    <p class="font-bold">{{ item.autonomiaBaseKm | number: '1.0-0' }} km</p>
+                    @if (item.propulsao === 'ELETRICO') {
+                      <p class="text-[10px] text-emerald-600 dark:text-emerald-400">{{ item.capacidadeBateriaKwh ?? '—' }} kWh · {{ item.consumoKwhPorKm | number: '1.2-3' }} kWh/km</p>
+                    } @else {
+                      <p class="text-[10px] text-gray-400">{{ item.capacidadeTanqueL ?? '—' }}L · {{ item.consumoKmPorL | number: '1.1-1' }} km/L</p>
+                    }
+                  </td>
+                  <td class="px-6 py-3.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">{{ item.emissoes.co2GPorKm | number: '1.0-1' }} g/km</td>
+                  <td class="px-6 py-3.5 text-[11px] text-gray-400">{{ item.fonte }}</td>
+                  <td class="px-6 py-3.5 text-center">
+                    <div class="inline-flex items-center gap-1">
+                      <button class="p-1.5 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + item.modelo" (click)="abrirEditarCatalogo(item)">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                      </button>
+                      <button class="p-1.5 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + item.modelo" (click)="alvoRemocaoCat.set(item)">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7" class="px-6 py-8 text-center text-gray-400">Nenhum veículo encontrado para os filtros informados.</td></tr>
+              }
+            </tbody>
+          </table>
+
+          @if (catalogoResp(); as cr) {
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-6 py-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+              <span>Mostrando {{ cr.itens.length }} de {{ cr.total }} veículos filtrados (página {{ cr.pagina }})</span>
+              <div class="flex items-center gap-2">
+                <button type="button" [disabled]="cr.pagina <= 1 || carregandoCat()" (click)="buscarCatalogoAdmin(cr.pagina - 1)"
+                        class="rounded-xl border border-gray-200 px-3 py-1 font-bold disabled:opacity-40 dark:border-gray-700">Anterior</button>
+                <button type="button" [disabled]="cr.pagina * cr.limite >= cr.total || carregandoCat()" (click)="buscarCatalogoAdmin(cr.pagina + 1)"
+                        class="rounded-xl border border-gray-200 px-3 py-1 font-bold disabled:opacity-40 dark:border-gray-700">Próxima</button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- MODAL CRIAR / EDITAR VEÍCULO DO CATÁLOGO GLOBAL -->
+    @if (modalCat()) {
+      <app-modal [titulo]="editCatId() ? 'Editar Modelo no Catálogo Global' : 'Adicionar Modelo ao Catálogo Global'"
+                 subtitulo="O veículo ficará disponível imediatamente no autocomplete de todas as empresas clientes."
+                 largura="largo"
+                 (fechar)="modalCat.set(false)">
+        <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" (ngSubmit)="salvarCatalogo()">
+          <div><label class="label" for="cmMarca">Marca</label><input id="cmMarca" class="input" name="cmMarca" [(ngModel)]="fc.marca" required /></div>
+          <div><label class="label" for="cmMod">Modelo</label><input id="cmMod" class="input" name="cmMod" [(ngModel)]="fc.modelo" required /></div>
+          <div><label class="label" for="cmVer">Versão / Motor</label><input id="cmVer" class="input" name="cmVer" [(ngModel)]="fc.versao" required /></div>
+          <div><label class="label" for="cmAno">Ano-modelo</label><input id="cmAno" class="input" type="number" min="1980" max="2035" name="cmAno" [(ngModel)]="fc.ano" required /></div>
+          <div>
+            <label class="label" for="cmProp">Propulsão</label>
+            <select id="cmProp" class="input" name="cmProp" [(ngModel)]="fc.propulsao">
+              <option value="ELETRICO">Elétrico (BEV)</option>
+              <option value="HIBRIDO">Híbrido (HEV / PHEV)</option>
+              <option value="DIESEL">Diesel</option>
+              <option value="FLEX">Flex</option>
+              <option value="GASOLINA">Gasolina</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="cmCat">Categoria sugerida</label>
+            <select id="cmCat" class="input" name="cmCat" [(ngModel)]="fc.categoriaSugerida">
+              <option value="Insumos">Insumos (Carga)</option>
+              <option value="Pessoas">Pessoas (Equipe)</option>
+            </select>
+          </div>
+          <div><label class="label" for="cmAut">Autonomia base (km)</label><input id="cmAut" class="input" type="number" min="20" name="cmAut" [(ngModel)]="fc.autonomiaBaseKm" required /></div>
+          <div><label class="label" for="cmAlt">Altura máxima (m)</label><input id="cmAlt" class="input" type="number" min="1" max="5" step="0.01" name="cmAlt" [(ngModel)]="fc.alturaMetros" /></div>
+          @if (fc.propulsao === 'ELETRICO') {
+            <div><label class="label" for="cmBat">Bateria (kWh)</label><input id="cmBat" class="input" type="number" min="5" step="0.1" name="cmBat" [(ngModel)]="fc.capacidadeBateriaKwh" /></div>
+            <div><label class="label" for="cmKwh">Consumo elétrico (kWh/km)</label><input id="cmKwh" class="input" type="number" min="0.05" step="0.001" name="cmKwh" [(ngModel)]="fc.consumoKwhPorKm" /></div>
+          } @else {
+            <div><label class="label" for="cmTan">Tanque (L)</label><input id="cmTan" class="input" type="number" min="1" name="cmTan" [(ngModel)]="fc.capacidadeTanqueL" /></div>
+            <div><label class="label" for="cmKml">Consumo (km/L)</label><input id="cmKml" class="input" type="number" min="1" step="0.1" name="cmKml" [(ngModel)]="fc.consumoKmPorL" /></div>
+            <div><label class="label" for="cmCo2">CO₂ (g/km)</label><input id="cmCo2" class="input" type="number" min="0" step="0.1" name="cmCo2" [(ngModel)]="fc.co2GPorKm" /></div>
+            <div><label class="label" for="cmNox">NOx (g/km)</label><input id="cmNox" class="input" type="number" min="0" step="0.001" name="cmNox" [(ngModel)]="fc.noxGPorKm" /></div>
+          }
+          <div><label class="label" for="cmKg">Carga útil (kg)</label><input id="cmKg" class="input" type="number" min="0" name="cmKg" [(ngModel)]="fc.capacidadeCargaKg" /></div>
+          <div><label class="label" for="cmPess">Assentos</label><input id="cmPess" class="input" type="number" min="1" max="60" name="cmPess" [(ngModel)]="fc.capacidadePessoas" /></div>
+          <div class="sm:col-span-2"><label class="label" for="cmFonte">Fonte dos dados</label><input id="cmFonte" class="input" name="cmFonte" [(ngModel)]="fc.fonte" /></div>
+          <div class="space-y-3 sm:col-span-2">
+            <app-alerta [texto]="erroModal()" />
+            <button class="btn-primary w-full justify-center" type="submit" [disabled]="salvando()">
+              {{ salvando() ? 'Salvando…' : (editCatId() ? 'Atualizar veículo no catálogo' : 'Adicionar ao catálogo') }}
+            </button>
+          </div>
+        </form>
+      </app-modal>
+    }
+
+    <!-- MODAL IMPORTAR TABELA INMETRO PBEV -->
+    @if (modalImportCat()) {
+      <app-modal titulo="Importar Tabela INMETRO PBEV"
+                 subtitulo="Envie o PDF oficial do portal gov.br/inmetro ou um arquivo CSV/JSON normalizado para atualizar o catálogo global sem duplicar registros."
+                 (fechar)="modalImportCat.set(false)">
+        <form class="space-y-4" (ngSubmit)="enviarImportacaoCatalogo()">
+          <div>
+            <label class="label" for="impAno">Ano-modelo da tabela (opcional — detectado do nome do arquivo)</label>
+            <input id="impAno" class="input" type="number" min="2020" max="2035" name="impAno" [(ngModel)]="importAno" placeholder="Ex.: 2026" />
+          </div>
+          <div>
+            <label class="label" for="impArq">Arquivo (.pdf, .csv ou .json — até 10 MB)</label>
+            <input id="impArq" class="input py-2!" type="file" accept=".pdf,.csv,.json" (change)="aoEscolherArquivoImport($event)" required />
+            @if (arquivoImportNome()) {
+              <p class="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Selecionado: {{ arquivoImportNome() }}</p>
+            }
+          </div>
+          <app-alerta [texto]="erroModal()" />
+          <button class="btn-primary w-full justify-center" type="submit" [disabled]="importandoCat() || !arquivoImport">
+            {{ importandoCat() ? 'Processando tabela PBEV…' : 'Importar e atualizar catálogo' }}
+          </button>
+        </form>
+      </app-modal>
+    }
+
+    @if (alvoRemocaoCat(); as vc) {
+      <app-confirmar titulo="Remover do catálogo global"
+                     [mensagem]="'Remover ' + vc.marca + ' ' + vc.modelo + ' (' + vc.ano + ') do catálogo? Veículos já cadastrados nas empresas não são afetados.'"
+                     [carregando]="removendoCat()"
+                     (cancelar)="alvoRemocaoCat.set(null)"
+                     (confirmar)="confirmarRemocaoCat()" />
+    }
+
     <!-- MODAL CRIAR / EDITAR EMPRESA -->
     @if (modalEmp()) {
       <app-modal [titulo]="editEmpId() ? 'Editar Empresa e Plano' : 'Cadastrar Nova Empresa'" (fechar)="modalEmp.set(false)">
@@ -538,6 +768,20 @@ export class AdminOpten implements OnDestroy {
 
   resumo = signal<AdminResumo | null>(null);
   empresas = signal<EmpresaResumo[]>([]);
+  catalogoResp = signal<AdminCatalogoResposta | null>(null);
+  carregandoCat = signal(false);
+  filtroCat = { q: '', propulsao: '' };
+  modalCat = signal(false);
+  editCatId = signal<string | null>(null);
+  alvoRemocaoCat = signal<CatalogoVeiculoSpec | null>(null);
+  removendoCat = signal(false);
+  modalImportCat = signal(false);
+  importandoCat = signal(false);
+  importAno: number | null = new Date().getFullYear();
+  arquivoImport: File | null = null;
+  arquivoImportNome = signal('');
+  fc: any = {};
+
   chamados = signal<ChamadoSuporte[]>([]);
   chamadoSel = signal<ChamadoSuporte | null>(null);
   cfg = signal<ConfiguracaoSistema | null>(null);
@@ -577,6 +821,7 @@ export class AdminOpten implements OnDestroy {
     this.erro.set(''); this.aviso.set('');
     if (a === 'resumo') this.carregarResumo();
     if (a === 'empresas') this.carregarEmpresas();
+    if (a === 'catalogo') this.buscarCatalogoAdmin(1);
     if (a === 'chamados') this.carregarChamados();
     if (a === 'configuracoes') this.carregarConfiguracoes();
     if (a === 'auditoria') this.carregarAuditoria();
@@ -766,6 +1011,126 @@ export class AdminOpten implements OnDestroy {
         this.aviso.set(`Configurações globais salvas! Timeout de inatividade ativo: ${att.seguranca.timeoutInatividadeMin} min (aviso ${att.seguranca.avisoInatividadeSeg}s antes).`);
       },
       error: (e) => { this.erro.set(mensagemErro(e)); this.salvando.set(false); },
+    });
+  }
+
+  // --- Gestão Global do Catálogo de Veículos (PBEV) ---
+  classePropulsaoCat(p: Propulsao) {
+    switch (p) {
+      case 'ELETRICO': return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300';
+      case 'HIBRIDO': return 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-300';
+      case 'DIESEL': return 'bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300';
+      default: return 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300';
+    }
+  }
+
+  buscarCatalogoAdmin(pagina = 1) {
+    this.carregandoCat.set(true);
+    let params = new HttpParams().set('pagina', String(pagina)).set('limite', '50');
+    if (this.filtroCat.q.trim()) params = params.set('q', this.filtroCat.q.trim());
+    if (this.filtroCat.propulsao) params = params.set('propulsao', this.filtroCat.propulsao);
+    this.http.get<AdminCatalogoResposta>('/api/admin/catalogo', { params }).subscribe({
+      next: (r) => { this.catalogoResp.set(r); this.carregandoCat.set(false); },
+      error: (e) => { this.erro.set(mensagemErro(e)); this.carregandoCat.set(false); },
+    });
+  }
+
+  abrirNovoCatalogo() {
+    this.editCatId.set(null);
+    this.fc = {
+      marca: '', modelo: '', versao: '', ano: new Date().getFullYear(), propulsao: 'ELETRICO',
+      categoriaSugerida: 'Insumos', autonomiaBaseKm: 250, alturaMetros: 1.9,
+      capacidadeBateriaKwh: 50, consumoKwhPorKm: 0.2, capacidadeTanqueL: 60, consumoKmPorL: 11,
+      capacidadeCargaKg: 800, capacidadePessoas: 2, co2GPorKm: 0, noxGPorKm: 0, fonte: 'Cadastro Opten Admin',
+    };
+    this.erroModal.set('');
+    this.modalCat.set(true);
+  }
+
+  abrirEditarCatalogo(item: CatalogoVeiculoSpec) {
+    this.editCatId.set(item.id);
+    this.fc = {
+      marca: item.marca, modelo: item.modelo, versao: item.versao, ano: item.ano, propulsao: item.propulsao,
+      categoriaSugerida: item.categoriaSugerida, autonomiaBaseKm: item.autonomiaBaseKm, alturaMetros: item.alturaMetros,
+      capacidadeBateriaKwh: item.capacidadeBateriaKwh, consumoKwhPorKm: item.consumoKwhPorKm,
+      capacidadeTanqueL: item.capacidadeTanqueL, consumoKmPorL: item.consumoKmPorL,
+      capacidadeCargaKg: item.capacidadeCargaKg, capacidadePessoas: item.capacidadePessoas,
+      co2GPorKm: item.emissoes.co2GPorKm, noxGPorKm: item.emissoes.noxGPorKm, fonte: item.fonte,
+    };
+    this.erroModal.set('');
+    this.modalCat.set(true);
+  }
+
+  salvarCatalogo() {
+    this.salvando.set(true);
+    this.erroModal.set('');
+    const corpo = {
+      ...this.fc,
+      emissoes: {
+        co2GPorKm: Number(this.fc.co2GPorKm ?? 0),
+        noxGPorKm: Number(this.fc.noxGPorKm ?? 0),
+        coGPorKm: this.fc.propulsao === 'ELETRICO' ? 0 : 0.25,
+        mpGPorKm: this.fc.propulsao === 'ELETRICO' ? 0 : 0.002,
+      },
+    };
+    const id = this.editCatId();
+    const req = id ? this.api.update('admin/catalogo', id, corpo) : this.api.create('admin/catalogo', corpo);
+    req.subscribe({
+      next: () => {
+        this.modalCat.set(false);
+        this.salvando.set(false);
+        this.aviso.set(id ? 'Veículo atualizado no catálogo global.' : 'Novo veículo adicionado ao catálogo global!');
+        this.buscarCatalogoAdmin(this.catalogoResp()?.pagina ?? 1);
+      },
+      error: (e) => { this.erroModal.set(mensagemErro(e)); this.salvando.set(false); },
+    });
+  }
+
+  confirmarRemocaoCat() {
+    const alvo = this.alvoRemocaoCat();
+    if (!alvo?.id) return;
+    this.removendoCat.set(true);
+    this.api.remove('admin/catalogo', alvo.id).subscribe({
+      next: () => {
+        this.removendoCat.set(false);
+        this.alvoRemocaoCat.set(null);
+        this.buscarCatalogoAdmin(this.catalogoResp()?.pagina ?? 1);
+      },
+      error: (e) => { this.removendoCat.set(false); this.alvoRemocaoCat.set(null); this.erro.set(mensagemErro(e)); },
+    });
+  }
+
+  abrirImportarCatalogo() {
+    this.arquivoImport = null;
+    this.arquivoImportNome.set('');
+    this.importAno = new Date().getFullYear();
+    this.erroModal.set('');
+    this.modalImportCat.set(true);
+  }
+
+  aoEscolherArquivoImport(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const arq = input.files?.[0] ?? null;
+    this.arquivoImport = arq;
+    this.arquivoImportNome.set(arq?.name ?? '');
+  }
+
+  enviarImportacaoCatalogo() {
+    if (!this.arquivoImport) return;
+    this.importandoCat.set(true);
+    this.erroModal.set('');
+    const fd = new FormData();
+    fd.append('arquivo', this.arquivoImport);
+    if (this.importAno) fd.append('ano', String(this.importAno));
+
+    this.http.post<{ processados: number; inseridos: number; atualizados: number; totalCatalogo: number }>('/api/admin/catalogo/importar', fd).subscribe({
+      next: (r) => {
+        this.importandoCat.set(false);
+        this.modalImportCat.set(false);
+        this.aviso.set(`Importação concluída: ${r.processados} veículos processados (${r.inseridos} novos, ${r.atualizados} atualizados). Total no catálogo: ${r.totalCatalogo}.`);
+        this.buscarCatalogoAdmin(1);
+      },
+      error: (e) => { this.erroModal.set(mensagemErro(e)); this.importandoCat.set(false); },
     });
   }
 }
