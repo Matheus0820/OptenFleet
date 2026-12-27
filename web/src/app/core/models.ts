@@ -10,6 +10,19 @@ export interface ConfiguracaoSessao {
   avisoInatividadeSeg: number;
 }
 
+export interface TarifaRegionalSugestao {
+  uf: string;
+  estado: string;
+  distribuidora: string;
+  gasolinaPorLitro: number;
+  etanolPorLitro: number;
+  dieselPorLitro: number;
+  energiaKwh: number;
+  fonteEnergia: string;
+  fonteCombustivel: string;
+  ufsDisponiveis: { uf: string; estado: string; distribuidora: string }[];
+}
+
 export interface EmpresaResumo {
   id: string;
   razaoSocial: string;
@@ -19,7 +32,7 @@ export interface EmpresaResumo {
   plano: PlanoEmpresa;
   limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
   trialAte?: string | null;
-  deposito: { nome: string; latitude: number; longitude: number };
+  deposito: { nome: string; uf?: string; latitude: number; longitude: number };
   tema: {
     corPrimaria: string;
     corSecundaria: string;
@@ -29,8 +42,16 @@ export interface EmpresaResumo {
   };
   tarifas?: {
     combustivelPorLitro: number;
+    gasolinaPorLitro?: number;
+    etanolPorLitro?: number;
+    dieselPorLitro?: number;
     energiaKwh: number;
     moeda: string;
+  };
+  parametrosOperacao?: {
+    margemImprevistoPct: number | null;
+    margemMinPorParada: number | null;
+    pesoCo2ReaisKg: number | null;
   };
   uso?: { veiculos: number; usuarios: number; rotasMes: number };
   createdAt?: string;

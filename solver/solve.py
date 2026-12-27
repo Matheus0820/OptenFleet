@@ -96,20 +96,35 @@ def obter_matriz(entrada, coords):
     return d, t, "haversine"
 
 
-def custo_por_km_veiculo(v, tarifas):
-    """Retorna custo composto (R$/km) = energia/combustível + penalidade ambiental interna."""
-    comb_l = float(tarifas.get("combustivelPorLitro", 6.19) or 6.19)
+def custo_por_km_veiculo(v, tarifas, config_op=None):
+    """Retorna custo composto (R$/km) = energia/combustível específico por propulsão + penalidade ambiental."""
+    comb_padrao = float(tarifas.get("combustivelPorLitro", 6.29) or 6.29)
+    gasolina_l = float(tarifas.get("gasolinaPorLitro") if tarifas.get("gasolinaPorLitro") is not None else comb_padrao)
+    etanol_l = float(tarifas.get("etanolPorLitro") if tarifas.get("etanolPorLitro") is not None else 4.59)
+    diesel_l = float(tarifas.get("dieselPorLitro") if tarifas.get("dieselPorLitro") is not None else comb_padrao)
     energia_kwh = float(tarifas.get("energiaKwh", 0.89) or 0.89)
+    peso_co2 = float(
+        config_op.get("pesoCo2ReaisKg")
+        if (config_op and config_op.get("pesoCo2ReaisKg") is not None)
+        else PESO_PENALIDADE_CO2_REAIS_KG
+    )
     prop = (v.get("propulsao") or "COMBUSTAO").upper()
 
     if prop == "ELETRICO":
         kwh_km = float(v.get("consumoKwhPorKm") or 0.2)
         return max(0.05, kwh_km * energia_kwh)
 
+    if prop == "DIESEL":
+        preco_l = diesel_l
+    elif prop == "ETANOL":
+        preco_l = etanol_l
+    else:
+        preco_l = gasolina_l
+
     kml = float(v.get("quilometroPorLitro") or 10.0)
-    custo_comb = comb_l / max(kml, 1.0)
+    custo_comb = preco_l / max(kml, 1.0)
     co2_kg_km = float(v.get("emissaoCo2KgPorKm") if v.get("emissaoCo2KgPorKm") is not None else (2.3 / max(kml, 1.0)))
-    return max(0.10, custo_comb + PESO_PENALIDADE_CO2_REAIS_KG * co2_kg_km)
+    return max(0.10, custo_comb + max(0.0, peso_co2) * co2_kg_km)
 
 
 def veiculo_bate_prioridade(v, prioridade):
@@ -358,7 +373,7 @@ def resolver(entrada):
     # Estágio 1: Custo por arco específico para cada veículo (R$ combustível/energia + CO2 + prioridade serviço)
     prioridades_no = [None] + [c.get("veiculoPrioritario") or "INDIFERENTE" for c in clientes]
     for v_idx, v in enumerate(veiculos):
-        custo_km = custo_por_km_veiculo(v, tarifas)
+        custo_km = custo_por_km_veiculo(v, tarifas, config_op)
 
         def make_cb_custo(veic_ref, c_km):
             def cb_custo(i, j):

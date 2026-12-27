@@ -22,6 +22,8 @@ import { fatorTransitoPorHorario } from '../src/services/routing-provider.servic
 import { estimarEtaSegundos } from '../src/services/rota-queue.service.js';
 import { gerarCsvParadas, gerarGpxRota, gerarTrechosGoogleMaps, montarTextoWhatsApp, urlAppleMaps, urlWaze } from '../src/services/exportacao-rota.service.js';
 import { hashDriverToken } from '../src/services/driver.service.js';
+import TarifasRegionaisService from '../src/services/tarifas-regionais.service.js';
+import { interpretarResultado, precoCombustivelParaVeiculo } from '../src/services/planejamento.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -246,4 +248,58 @@ test('Fase 5 exportação multi-plataforma: Google Maps em trechos (>9 paradas),
 
     const hash = hashDriverToken('a'.repeat(64));
     assert.equal(hash.length, 64);
+});
+
+test('Fase 5 tarifas regionais (ANP + ANEEL) e custo diferenciado Diesel vs Gasolina vs Elétrico', async () => {
+    const ufs = TarifasRegionaisService.listarUfs();
+    assert.equal(ufs.length, 27);
+
+    const rn = await TarifasRegionaisService.obterSugestaoPorUf('rn');
+    assert.equal(rn.uf, 'RN');
+    assert.ok(rn.gasolinaPorLitro > 4 && rn.dieselPorLitro > 4 && rn.etanolPorLitro > 2 && rn.energiaKwh > 0.4);
+    assert.ok(rn.distribuidora.length > 0);
+
+    const sp = await TarifasRegionaisService.obterSugestaoPorUf('SP');
+    assert.equal(sp.uf, 'SP');
+    assert.notEqual(sp.distribuidora, rn.distribuidora);
+
+    await assert.rejects(() => TarifasRegionaisService.obterSugestaoPorUf('XX'), { statusCode: 400 });
+
+    const tarifas = { gasolinaPorLitro: 6.50, etanolPorLitro: 4.10, dieselPorLitro: 5.90, energiaKwh: 0.85 };
+    assert.equal(precoCombustivelParaVeiculo({ propulsao: 'DIESEL' }, tarifas), 5.90);
+    assert.equal(precoCombustivelParaVeiculo({ propulsao: 'FLEX' }, tarifas), 6.50);
+    assert.equal(precoCombustivelParaVeiculo({ propulsao: 'GASOLINA' }, tarifas), 6.50);
+
+    const planejado = interpretarResultado({
+        resultado: {
+            baselineDistanciaM: 200000,
+            naoAtendidos: [],
+            rotas: [
+                { dia: 1, veiculoId: 'v-diesel', distanciaM: 100000, tempoMin: 120, paradas: [{ clienteId: 'c1', chegadaMin: 500, saidaMin: 560 }] },
+                { dia: 1, veiculoId: 'v-flex', distanciaM: 100000, tempoMin: 120, paradas: [{ clienteId: 'c2', chegadaMin: 500, saidaMin: 560 }] },
+                { dia: 1, veiculoId: 'v-ev', distanciaM: 100000, tempoMin: 120, paradas: [{ clienteId: 'c3', chegadaMin: 500, saidaMin: 560 }] },
+            ],
+        },
+        deposito: { nome: 'Base', latitude: -5.84, longitude: -35.20 },
+        clientes: [
+            { id: 'c1', nome: 'C1', tipoServico: 'Instalação', latitude: -5.85, longitude: -35.21, urlMaps: '' },
+            { id: 'c2', nome: 'C2', tipoServico: 'Instalação', latitude: -5.86, longitude: -35.22, urlMaps: '' },
+            { id: 'c3', nome: 'C3', tipoServico: 'Instalação', latitude: -5.87, longitude: -35.23, urlMaps: '' },
+        ],
+        veiculos: [
+            { id: 'v-diesel', placa: 'DIE1A01', modelo: 'Hilux', propulsao: 'DIESEL', quilometroPorLitro: 10 },
+            { id: 'v-flex', placa: 'FLX1A02', modelo: 'Strada', propulsao: 'FLEX', quilometroPorLitro: 10 },
+            { id: 'v-ev', placa: 'ELV1A03', modelo: 'Kangoo EV', propulsao: 'ELETRICO', quilometroPorLitro: 0, consumoKwhPorKm: 0.2 },
+        ],
+        datas: [new Date('2026-12-28T00:00:00Z')],
+        tarifas,
+    });
+
+    const dDiesel = planejado.dias.find((d) => d.placa === 'DIE1A01');
+    const dFlex = planejado.dias.find((d) => d.placa === 'FLX1A02');
+    const dEv = planejado.dias.find((d) => d.placa === 'ELV1A03');
+    assert.equal(dDiesel.custoCombustivelReais, 59.0);
+    assert.equal(dFlex.custoCombustivelReais, 65.0);
+    assert.equal(dEv.custoCombustivelReais, 0);
+    assert.equal(dEv.custoEnergiaReais, 17.0);
 });
