@@ -40,7 +40,10 @@ const formularioVazio = () => ({
   mpGPorKm: 0,
 });
 
-type FonteBusca = 'pbev' | 'fipe';
+interface AnoOpcaoUnificada {
+  id: string;
+  rotulo: string;
+}
 
 @Component({
   selector: 'app-veiculos',
@@ -49,7 +52,7 @@ type FonteBusca = 'pbev' | 'fipe';
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-lg font-bold text-gray-800 dark:text-white">Frota Operacional</h2>
-        <p class="text-xs text-gray-400">Cadastre veículos via Catálogo Oficial INMETRO PBEV ou Tabela FIPE (carros, utilitários e caminhões) com autonomia, altura e emissões multigás.</p>
+        <p class="text-xs text-gray-400">Cadastre carros, utilitários, vans, elétricos e caminhões com preenchimento automático de consumo, autonomia, altura e emissões multigás.</p>
       </div>
       @if (auth.temPermissao('frota:gerenciar')) {
         <button class="btn-primary" type="button" (click)="abrir()">+ Cadastrar Veículo</button>
@@ -154,38 +157,20 @@ type FonteBusca = 'pbev' | 'fipe';
 
     @if (aberto()) {
       <app-modal [titulo]="editandoId() ? 'Editar Veículo' : 'Cadastrar Veículo'"
-                 subtitulo="Busque na base oficial INMETRO PBEV (1.200+ modelos) ou na Tabela FIPE (todos os carros, utilitários e caminhões do Brasil)."
+                 subtitulo="Pesquise pelo modelo e escolha o ano para preencher automaticamente consumo, autonomia, altura e emissões."
                  largura="largo"
                  (fechar)="aberto.set(false)">
         <form class="space-y-4" (ngSubmit)="salvar()">
-          <!-- BLOCO CATÁLOGO INTELIGENTE (PBEV + FIPE HÍBRIDO) -->
+          <!-- BUSCA UNIFICADA INTELIGENTE (CONSULTA PBEV + FIPE DE FORMA TRANSPARENTE) -->
           <div class="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500 text-white">
                   <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2-4H8L6 10l-2.5 1.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
                 </span>
-                <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Catálogo Inteligente de Veículos</p>
+                <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Busca Inteligente de Veículos</p>
               </div>
-
-              <!-- Abas PBEV vs FIPE -->
-              <div class="inline-flex rounded-xl border border-emerald-200/80 bg-white p-0.5 dark:border-emerald-900 dark:bg-gray-900">
-                <button type="button" (click)="trocarFonteBusca('pbev')"
-                        class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors"
-                        [class]="fonteBusca() === 'pbev' ? 'bg-emerald-600 text-white' : 'text-gray-500 hover:text-emerald-700 dark:text-gray-300'">
-                  INMETRO PBEV
-                </button>
-                <button type="button" (click)="trocarFonteBusca('fipe')"
-                        class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors"
-                        [class]="fonteBusca() === 'fipe' ? 'bg-emerald-600 text-white' : 'text-gray-500 hover:text-emerald-700 dark:text-gray-300'">
-                  Tabela FIPE (Carros & Caminhões)
-                </button>
-              </div>
-            </div>
-
-            <!-- ABA 1: BASE LOCAL INMETRO PBEV -->
-            @if (fonteBusca() === 'pbev') {
-              <div class="mb-2.5 flex flex-wrap gap-1">
+              <div class="flex flex-wrap gap-1">
                 @for (flt of filtrosCatalogo; track flt.id) {
                   <button type="button" (click)="mudarFiltroCatalogo(flt.id)"
                           class="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold transition-colors"
@@ -197,128 +182,94 @@ type FonteBusca = 'pbev' | 'fipe';
                   </button>
                 }
               </div>
+            </div>
 
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                <div class="relative sm:col-span-8">
-                  <label class="label" for="catBusca">Buscar modelo (ex.: BYD, Strada, Hilux, Master, Corolla…)</label>
-                  <div class="relative">
-                    <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-                    <input id="catBusca"
-                           type="text"
-                           autocomplete="off"
-                           class="input pl-10!"
-                           name="catBusca"
-                           [ngModel]="buscaCatalogo()"
-                           (ngModelChange)="aoDigitarCatalogo($event)"
-                           (focus)="abrirCatalogo()"
-                           (blur)="fecharCatalogo()"
-                           placeholder="Digite marca ou modelo…" />
-                    @if (buscaCatalogo()) {
-                      <button type="button" (mousedown)="$event.preventDefault(); limparCatalogo()" aria-label="Limpar busca do catálogo"
-                              class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600">
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-                      </button>
-                    }
-                  </div>
-
-                  @if (dropdownCatAberto()) {
-                    <ul role="listbox" class="absolute left-0 right-0 z-40 mt-1.5 max-h-56 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
-                      @if (carregandoCatalogo()) {
-                        <li class="px-3 py-3 text-center text-xs text-gray-400">Buscando no catálogo INMETRO PBEV…</li>
-                      } @else {
-                        @for (g of modelosCatalogo(); track g.chave) {
-                          <li>
-                            <button type="button"
-                                    (mousedown)="$event.preventDefault(); selecionarGrupoCatalogo(g)"
-                                    class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors hover:bg-emerald-50 dark:hover:bg-emerald-900/30">
-                              <div class="min-w-0">
-                                <p class="truncate text-xs font-bold text-gray-800 dark:text-white">{{ g.marca }} {{ g.modelo }}</p>
-                                <p class="truncate text-[10px] text-gray-400">{{ g.versao }} · {{ formatarAnosGrupo(g) }}</p>
-                              </div>
-                              <span class="badge shrink-0 gap-1" [class]="classePropulsao(g.propulsao)">
-                                @if (g.propulsao === 'ELETRICO') {
-                                  <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
-                                }
-                                {{ rotuloPropulsaoCurto(g.propulsao) }}
-                              </span>
-                            </button>
-                          </li>
-                        } @empty {
-                          <li class="px-3 py-4 text-center text-xs text-gray-400">
-                            Nenhum modelo encontrado no PBEV para "{{ buscaCatalogo() }}". Tente a aba <strong>Tabela FIPE</strong> acima!
-                          </li>
-                        }
-                      }
-                    </ul>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <div class="relative sm:col-span-8">
+                <label class="label" for="catBusca">Modelo do veículo (ex.: BYD Dolphin, Strada, Hilux, Sprinter, Accelo…)</label>
+                <div class="relative">
+                  <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="catBusca"
+                         type="text"
+                         autocomplete="off"
+                         class="input pl-10!"
+                         name="catBusca"
+                         [ngModel]="buscaCatalogo()"
+                         (ngModelChange)="aoDigitarCatalogo($event)"
+                         (focus)="abrirCatalogo()"
+                         (blur)="fecharCatalogo()"
+                         placeholder="Digite a marca ou modelo do carro, van ou caminhão…" />
+                  @if (buscaCatalogo()) {
+                    <button type="button" (mousedown)="$event.preventDefault(); limparCatalogo()" aria-label="Limpar busca"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                    </button>
                   }
                 </div>
 
-                <div class="sm:col-span-4">
-                  <label class="label" for="catAno">Ano do catálogo</label>
-                  <select id="catAno" class="input" name="catAno"
-                          [disabled]="!grupoSelecionado()"
-                          [ngModel]="anoCatalogoSelecionadoId()"
-                          (ngModelChange)="aoSelecionarAnoCatalogo($event)">
-                    <option value="">{{ grupoSelecionado() ? 'Escolha o ano…' : 'Selecione um modelo' }}</option>
-                    @for (a of grupoSelecionado()?.anos ?? []; track a.id) {
-                      <option [value]="a.id">{{ a.ano }} ({{ a.autonomiaBaseKm }} km · {{ a.co2GPorKm }} g/km)</option>
+                @if (dropdownCatAberto()) {
+                  <ul role="listbox" class="absolute left-0 right-0 z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+                    @if (carregandoCatalogo()) {
+                      <li class="px-3 py-3 text-center text-xs text-gray-400">Pesquisando veículos disponíveis…</li>
+                    } @else {
+                      @for (g of modelosCatalogo(); track g.chave) {
+                        <li>
+                          <button type="button"
+                                  (mousedown)="$event.preventDefault(); selecionarGrupoCatalogo(g)"
+                                  class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors hover:bg-emerald-50 dark:hover:bg-emerald-900/30">
+                            <div class="min-w-0">
+                              <p class="truncate text-xs font-bold text-gray-800 dark:text-white">{{ g.marca }} {{ g.modelo }}</p>
+                              <p class="truncate text-[10px] text-gray-400">{{ g.versao }}@if (g.anos.length) { · {{ formatarAnosGrupo(g) }} }</p>
+                            </div>
+                            <span class="badge shrink-0 gap-1" [class]="classePropulsao(g.propulsao)">
+                              @if (g.propulsao === 'ELETRICO') {
+                                <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
+                              }
+                              {{ rotuloPropulsaoCurto(g.propulsao) }}
+                            </span>
+                          </button>
+                        </li>
+                      } @empty {
+                        <li class="px-3 py-4 text-center text-xs text-gray-400">
+                          Nenhum veículo encontrado para "{{ buscaCatalogo() }}". Você pode preencher os campos manualmente abaixo.
+                        </li>
+                      }
                     }
-                  </select>
-                </div>
-              </div>
-            }
-
-            <!-- ABA 2: TABELA FIPE HÍBRIDA (CARROS, UTILITÁRIOS E CAMINHÕES) -->
-            @if (fonteBusca() === 'fipe') {
-              <div class="space-y-3">
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label class="label" for="fipeTipo">Tipo na Tabela FIPE</label>
-                    <select id="fipeTipo" class="input" name="fipeTipo" [ngModel]="fipeTipo()" (ngModelChange)="mudarTipoFipe($event)">
-                      <option value="cars">Carros, Picapes e Vans</option>
-                      <option value="trucks">Caminhões e Micro-ônibus</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="label" for="fipeMarca">Marca ({{ fipeMarcas().length }})</label>
-                    <select id="fipeMarca" class="input" name="fipeMarca" [disabled]="carregandoFipe()" [ngModel]="fipeMarcaSel()" (ngModelChange)="mudarMarcaFipe($event)">
-                      <option value="">{{ carregandoFipe() && !fipeMarcas().length ? 'Carregando marcas…' : 'Selecione a marca…' }}</option>
-                      @for (m of fipeMarcas(); track m.codigo) { <option [value]="m.codigo">{{ m.nome }}</option> }
-                    </select>
-                  </div>
-                  <div>
-                    <label class="label" for="fipeModelo">Modelo ({{ fipeModelos().length }})</label>
-                    <select id="fipeModelo" class="input" name="fipeModelo" [disabled]="!fipeMarcaSel() || carregandoFipe()" [ngModel]="fipeModeloSel()" (ngModelChange)="mudarModeloFipe($event)">
-                      <option value="">{{ !fipeMarcaSel() ? 'Escolha uma marca primeiro' : 'Selecione o modelo…' }}</option>
-                      @for (m of fipeModelos(); track m.codigo) { <option [value]="m.codigo">{{ m.nome }}</option> }
-                    </select>
-                  </div>
-                  <div>
-                    <label class="label" for="fipeAno">Ano / Combustível</label>
-                    <select id="fipeAno" class="input" name="fipeAno" [disabled]="!fipeModeloSel() || carregandoFipe()" [ngModel]="fipeAnoSel()" (ngModelChange)="mudarAnoFipe($event)">
-                      <option value="">{{ !fipeModeloSel() ? 'Escolha um modelo primeiro' : 'Selecione o ano…' }}</option>
-                      @for (a of fipeAnos(); track a.codigo) { <option [value]="a.codigo">{{ a.nome }}</option> }
-                    </select>
-                  </div>
-                </div>
-                @if (erroFipe()) {
-                  <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">{{ erroFipe() }}</p>
+                  </ul>
                 }
               </div>
-            }
 
-            @if (specAplicada(); as sp) {
+              <div class="sm:col-span-4">
+                <label class="label" for="catAno">Ano disponível</label>
+                <select id="catAno" class="input" name="catAno"
+                        [disabled]="!grupoSelecionado() || carregandoAnos()"
+                        [ngModel]="anoSelecionadoId()"
+                        (ngModelChange)="aoSelecionarAno($event)">
+                  <option value="">
+                    @if (carregandoAnos()) { Carregando anos… }
+                    @else if (grupoSelecionado()) { Escolha o ano… }
+                    @else { Selecione um modelo }
+                  </option>
+                  @for (a of opcoesAno(); track a.id) {
+                    <option [value]="a.id">{{ a.rotulo }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+
+            @if (carregandoFicha()) {
+              <p class="mt-2.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Carregando ficha técnica completa…</p>
+            } @else if (specAplicada(); as sp) {
               <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 px-3 py-2 text-[11px] text-emerald-800 dark:bg-gray-900/70 dark:text-emerald-300">
                 <span class="inline-flex items-center gap-1.5">
                   <svg class="h-3.5 w-3.5 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
                   <span>
-                    Ficha aplicada: <strong>{{ sp.marca }} {{ sp.modelo }} ({{ sp.ano }})</strong> · Autonomia {{ sp.autonomiaBaseKm }} km · Altura {{ sp.alturaMetros }}m · CO₂ {{ sp.emissoes.co2GPorKm }} g/km
+                    Ficha preenchida: <strong>{{ sp.marca }} {{ sp.modelo }} ({{ sp.ano }})</strong> · Autonomia {{ sp.autonomiaBaseKm }} km · Altura {{ sp.alturaMetros }}m · CO₂ {{ sp.emissoes.co2GPorKm }} g/km
                     @if (sp.origemDados === 'FIPE_ESTIMADO') {
-                      <span class="ml-1 font-semibold text-amber-600 dark:text-amber-400">(consumo/emissões estimados — ajuste se necessário)</span>
+                      <span class="ml-1 font-semibold text-amber-600 dark:text-amber-400">(consumo estimado pela categoria — ajuste se desejar)</span>
                     }
                   </span>
                 </span>
-                <span class="text-[10px] text-gray-400">{{ sp.fonte }}</span>
               </div>
             }
           </div>
@@ -357,7 +308,7 @@ type FonteBusca = 'pbev' | 'fipe';
 
           @if (!ehEletrico()) {
             <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-gray-800 dark:bg-gray-800/40">
-              <p class="label mb-2">Emissões Multigás (g/km — preenchido pelo PBEV ou opcional)</p>
+              <p class="label mb-2">Emissões Multigás (g/km — preenchido automaticamente ou opcional)</p>
               <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div><label class="label" for="emCo2">CO₂ (g/km)</label><input id="emCo2" class="input" type="number" min="0" step="0.1" name="emCo2" [(ngModel)]="f.co2GPorKm" placeholder="Auto" /></div>
                 <div><label class="label" for="emNox">NOx (g/km)</label><input id="emNox" class="input" type="number" min="0" step="0.001" name="emNox" [(ngModel)]="f.noxGPorKm" /></div>
@@ -408,27 +359,19 @@ export class Veiculos {
   alvoRemocao = signal<Veiculo | null>(null);
   removendo = signal(false);
 
-  // Estado Catálogo PBEV + FIPE Híbrido
-  fonteBusca = signal<FonteBusca>('pbev');
+  // Busca unificada (PBEV + FIPE de forma transparente ao usuário)
   buscaCatalogo = signal('');
   filtroPropulsaoCat = signal('');
   modelosCatalogo = signal<CatalogoModeloGrupo[]>([]);
   carregandoCatalogo = signal(false);
+  carregandoAnos = signal(false);
+  carregandoFicha = signal(false);
   dropdownCatAberto = signal(false);
   grupoSelecionado = signal<CatalogoModeloGrupo | null>(null);
-  anoCatalogoSelecionadoId = signal('');
+  opcoesAno = signal<AnoOpcaoUnificada[]>([]);
+  anoSelecionadoId = signal('');
   specAplicada = signal<CatalogoVeiculoSpec | null>(null);
   private timerBusca: ReturnType<typeof setTimeout> | null = null;
-
-  fipeTipo = signal<'cars' | 'trucks'>('cars');
-  fipeMarcas = signal<FipeOpcao[]>([]);
-  fipeModelos = signal<FipeOpcao[]>([]);
-  fipeAnos = signal<FipeOpcao[]>([]);
-  fipeMarcaSel = signal('');
-  fipeModeloSel = signal('');
-  fipeAnoSel = signal('');
-  carregandoFipe = signal(false);
-  erroFipe = signal('');
 
   f = formularioVazio();
 
@@ -469,19 +412,15 @@ export class Veiculos {
   }
 
   private resetarCatalogo() {
-    this.fonteBusca.set('pbev');
     this.buscaCatalogo.set('');
     this.filtroPropulsaoCat.set('');
     this.grupoSelecionado.set(null);
-    this.anoCatalogoSelecionadoId.set('');
+    this.opcoesAno.set([]);
+    this.anoSelecionadoId.set('');
     this.specAplicada.set(null);
     this.dropdownCatAberto.set(false);
-    this.fipeMarcaSel.set('');
-    this.fipeModeloSel.set('');
-    this.fipeAnoSel.set('');
-    this.fipeModelos.set([]);
-    this.fipeAnos.set([]);
-    this.erroFipe.set('');
+    this.carregandoAnos.set(false);
+    this.carregandoFicha.set(false);
   }
 
   abrir() {
@@ -524,14 +463,6 @@ export class Veiculos {
     this.buscarNoCatalogo('');
   }
 
-  trocarFonteBusca(nova: FonteBusca) {
-    this.fonteBusca.set(nova);
-    if (nova === 'fipe' && !this.fipeMarcas().length) {
-      this.carregarMarcasFipe();
-    }
-  }
-
-  // --- Fluxo PBEV ---
   abrirCatalogo() {
     this.dropdownCatAberto.set(true);
     if (!this.modelosCatalogo().length) this.buscarNoCatalogo(this.buscaCatalogo());
@@ -551,20 +482,21 @@ export class Veiculos {
     this.buscaCatalogo.set(termo);
     this.dropdownCatAberto.set(true);
     if (this.timerBusca) clearTimeout(this.timerBusca);
-    this.timerBusca = setTimeout(() => this.buscarNoCatalogo(termo), 180);
+    this.timerBusca = setTimeout(() => this.buscarNoCatalogo(termo), 220);
   }
 
   limparCatalogo() {
     this.buscaCatalogo.set('');
     this.grupoSelecionado.set(null);
-    this.anoCatalogoSelecionadoId.set('');
+    this.opcoesAno.set([]);
+    this.anoSelecionadoId.set('');
     this.specAplicada.set(null);
     this.buscarNoCatalogo('');
   }
 
   private buscarNoCatalogo(termo: string) {
     this.carregandoCatalogo.set(true);
-    let params = new HttpParams().set('limite', '35');
+    let params = new HttpParams().set('limite', '30');
     if (termo.trim()) params = params.set('q', termo.trim());
     if (this.filtroPropulsaoCat()) params = params.set('propulsao', this.filtroPropulsaoCat());
 
@@ -576,85 +508,62 @@ export class Veiculos {
 
   selecionarGrupoCatalogo(g: CatalogoModeloGrupo) {
     this.grupoSelecionado.set(g);
-    this.buscaCatalogo.set(`${g.marca} ${g.modelo} — ${g.versao}`);
+    this.buscaCatalogo.set(g.origem === 'fipe' ? `${g.marca} ${g.modelo}` : `${g.marca} ${g.modelo} — ${g.versao}`);
     this.dropdownCatAberto.set(false);
-    if (g.anos.length) {
-      this.anoCatalogoSelecionadoId.set(g.anos[0].id);
-      this.aoSelecionarAnoCatalogo(g.anos[0].id);
+    this.opcoesAno.set([]);
+    this.anoSelecionadoId.set('');
+
+    if (g.origem === 'fipe' && g.fipeTipo && g.fipeMarcaId && g.fipeModeloId) {
+      this.carregandoAnos.set(true);
+      const params = new HttpParams()
+        .set('tipo', g.fipeTipo)
+        .set('marcaId', g.fipeMarcaId)
+        .set('modeloId', g.fipeModeloId);
+      this.http.get<FipeOpcao[]>('/api/frota/catalogo/fipe/anos', { params }).subscribe({
+        next: (anos) => {
+          this.carregandoAnos.set(false);
+          const lista = anos.map((a) => ({ id: a.codigo, rotulo: a.nome }));
+          this.opcoesAno.set(lista);
+          if (lista.length) {
+            this.anoSelecionadoId.set(lista[0].id);
+            this.aoSelecionarAno(lista[0].id);
+          }
+        },
+        error: (e) => { this.carregandoAnos.set(false); this.erroModal.set(mensagemErro(e)); },
+      });
+      return;
+    }
+
+    const lista = g.anos.map((a) => ({ id: a.id, rotulo: `${a.ano} (${a.autonomiaBaseKm} km · ${a.co2GPorKm} g/km)` }));
+    this.opcoesAno.set(lista);
+    if (lista.length) {
+      this.anoSelecionadoId.set(lista[0].id);
+      this.aoSelecionarAno(lista[0].id);
     }
   }
 
-  aoSelecionarAnoCatalogo(catalogoId: string) {
-    this.anoCatalogoSelecionadoId.set(catalogoId);
-    if (!catalogoId) return;
-    this.http.get<CatalogoVeiculoSpec>(`/api/frota/catalogo/${catalogoId}`).subscribe({
-      next: (sp) => this.aplicarFichaTecnica(sp),
-      error: (e) => this.erroModal.set(mensagemErro(e)),
-    });
-  }
+  aoSelecionarAno(anoId: string) {
+    this.anoSelecionadoId.set(anoId);
+    const g = this.grupoSelecionado();
+    if (!anoId || !g) return;
 
-  // --- Fluxo FIPE Híbrido ---
-  mudarTipoFipe(tipo: 'cars' | 'trucks') {
-    this.fipeTipo.set(tipo);
-    this.fipeMarcaSel.set('');
-    this.fipeModeloSel.set('');
-    this.fipeAnoSel.set('');
-    this.fipeMarcas.set([]);
-    this.fipeModelos.set([]);
-    this.fipeAnos.set([]);
-    this.carregarMarcasFipe();
-  }
+    this.carregandoFicha.set(true);
+    if (g.origem === 'fipe' && g.fipeTipo && g.fipeMarcaId && g.fipeModeloId) {
+      const params = new HttpParams()
+        .set('tipo', g.fipeTipo)
+        .set('marcaId', g.fipeMarcaId)
+        .set('modeloId', g.fipeModeloId)
+        .set('anoId', anoId);
+      this.http.get<CatalogoVeiculoSpec>('/api/frota/catalogo/fipe/detalhe', { params }).subscribe({
+        next: (sp) => { this.aplicarFichaTecnica(sp); this.carregandoFicha.set(false); },
+        error: (e) => { this.erroModal.set(mensagemErro(e)); this.carregandoFicha.set(false); },
+      });
+      return;
+    }
 
-  carregarMarcasFipe() {
-    this.carregandoFipe.set(true);
-    this.erroFipe.set('');
-    this.http.get<FipeOpcao[]>(`/api/frota/catalogo/fipe/marcas?tipo=${this.fipeTipo()}`).subscribe({
-      next: (r) => { this.fipeMarcas.set(r); this.carregandoFipe.set(false); },
-      error: (e) => { this.erroFipe.set(mensagemErro(e)); this.carregandoFipe.set(false); },
-    });
-  }
-
-  mudarMarcaFipe(marcaId: string) {
-    this.fipeMarcaSel.set(marcaId);
-    this.fipeModeloSel.set('');
-    this.fipeAnoSel.set('');
-    this.fipeModelos.set([]);
-    this.fipeAnos.set([]);
-    if (!marcaId) return;
-    this.carregandoFipe.set(true);
-    this.erroFipe.set('');
-    this.http.get<FipeOpcao[]>(`/api/frota/catalogo/fipe/modelos?tipo=${this.fipeTipo()}&marcaId=${marcaId}`).subscribe({
-      next: (r) => { this.fipeModelos.set(r); this.carregandoFipe.set(false); },
-      error: (e) => { this.erroFipe.set(mensagemErro(e)); this.carregandoFipe.set(false); },
-    });
-  }
-
-  mudarModeloFipe(modeloId: string) {
-    this.fipeModeloSel.set(modeloId);
-    this.fipeAnoSel.set('');
-    this.fipeAnos.set([]);
-    if (!modeloId) return;
-    this.carregandoFipe.set(true);
-    this.erroFipe.set('');
-    this.http.get<FipeOpcao[]>(`/api/frota/catalogo/fipe/anos?tipo=${this.fipeTipo()}&marcaId=${this.fipeMarcaSel()}&modeloId=${modeloId}`).subscribe({
-      next: (r) => { this.fipeAnos.set(r); this.carregandoFipe.set(false); },
-      error: (e) => { this.erroFipe.set(mensagemErro(e)); this.carregandoFipe.set(false); },
-    });
-  }
-
-  mudarAnoFipe(anoId: string) {
-    this.fipeAnoSel.set(anoId);
-    if (!anoId) return;
-    this.carregandoFipe.set(true);
-    this.erroFipe.set('');
-    const params = new HttpParams()
-      .set('tipo', this.fipeTipo())
-      .set('marcaId', this.fipeMarcaSel())
-      .set('modeloId', this.fipeModeloSel())
-      .set('anoId', anoId);
-    this.http.get<CatalogoVeiculoSpec>('/api/frota/catalogo/fipe/detalhe', { params }).subscribe({
-      next: (sp) => { this.aplicarFichaTecnica(sp); this.carregandoFipe.set(false); },
-      error: (e) => { this.erroFipe.set(mensagemErro(e)); this.carregandoFipe.set(false); },
+    this.http.get<CatalogoVeiculoSpec>(`/api/frota/catalogo/${anoId}`).subscribe({
+      next: (sp) => { this.aplicarFichaTecnica(sp); this.carregandoFicha.set(false); },
+      error: (e) => { this.erroModal.set(mensagemErro(e)); this.carregandoFicha.set(false); },
     });
   }
 

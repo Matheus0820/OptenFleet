@@ -5,11 +5,23 @@ import FipeService from '../services/fipe.service.js';
 class FrotaController {
     static async buscarCatalogoModelos(req, res, next) {
         try {
-            res.status(200).json(await CatalogoVeiculoService.buscarModelos({
-                q: req.query.q,
-                propulsao: req.query.propulsao,
-                limite: req.query.limite,
-            }));
+            const termo = String(req.query.q ?? '').trim();
+            const propulsao = String(req.query.propulsao ?? '').trim().toUpperCase();
+            const limite = Math.min(60, Math.max(5, Number(req.query.limite) || 30));
+
+            const [locais, fipe] = await Promise.all([
+                CatalogoVeiculoService.buscarModelos({ q: termo, propulsao, limite }),
+                termo.length >= 2
+                    ? FipeService.buscarUnificado(termo, { limite: 12, propulsao }).catch(() => [])
+                    : Promise.resolve([]),
+            ]);
+
+            const combinados = [...locais];
+            for (const item of fipe) {
+                if (combinados.length >= limite) break;
+                combinados.push(item);
+            }
+            res.status(200).json(combinados.slice(0, limite));
         } catch (e) { next(e); }
     }
     static async obterCatalogoPorId(req, res, next) {

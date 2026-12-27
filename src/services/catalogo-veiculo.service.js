@@ -155,6 +155,7 @@ class CatalogoVeiculoService {
             if (!grupos.has(chave)) {
                 grupos.set(chave, {
                     chave,
+                    origem: 'pbev',
                     marca: d.marca,
                     modelo: d.modelo,
                     versao: d.versao,

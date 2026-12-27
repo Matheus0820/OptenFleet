@@ -101,6 +101,10 @@ export interface Veiculo {
 
 export interface CatalogoModeloGrupo {
   chave: string;
+  origem?: 'pbev' | 'fipe';
+  fipeTipo?: 'cars' | 'trucks';
+  fipeMarcaId?: string;
+  fipeModeloId?: string;
   marca: string;
   modelo: string;
   versao: string;
