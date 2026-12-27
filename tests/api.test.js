@@ -37,7 +37,7 @@ const chamar = (caminho, { metodo = 'GET', corpo, auth, headers = {} } = {}) =>
     });
 
 test('rotas protegidas exigem token (incluindo POST /api/usuarios agora fechado e /api/admin)', async () => {
-    for (const c of ['/api/clientes', '/api/servicos', '/api/frota', '/api/frota/catalogo/modelos', '/api/frota/catalogo/fipe/marcas', '/api/colaboradores/jornada/resumo', '/api/rotas', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/admin/catalogo', '/api/relatorios/historico']) {
+    for (const c of ['/api/clientes', '/api/servicos', '/api/frota', '/api/frota/catalogo/modelos', '/api/frota/catalogo/fipe/marcas', '/api/colaboradores/jornada/resumo', '/api/rotas', '/api/rotas/64b000000000000000000001/status', '/api/rotas/64b000000000000000000001/dias/0/sugestoes-equipe', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/admin/catalogo', '/api/relatorios/historico']) {
         assert.equal((await chamar(c)).status, 401, c);
     }
     assert.equal((await chamar('/api/usuarios', { metodo: 'POST', corpo: { nome: 'X', email: 'x@x.com', senha: 'senha123' } })).status, 401);
@@ -61,6 +61,7 @@ test('RBAC: Colaborador/Técnico não escreve em clientes/frota/rotas nem lê fr
     assert.equal((await chamar('/api/usuarios', { auth: colab })).status, 403);
     assert.equal((await chamar('/api/servicos', { metodo: 'POST', auth: colab, corpo: { nome: 'Teste' } })).status, 403);
     assert.equal((await chamar('/api/frota/catalogo/modelos', { auth: colab })).status, 403);
+    assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/equipe', { metodo: 'PATCH', auth: colab, corpo: { colaboradorIds: [] } })).status, 403);
 });
 
 test('Fase 2 validação pública: /api/validar/:codigo é pública e rejeita código malformado com 404', async () => {

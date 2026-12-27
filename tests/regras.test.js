@@ -18,6 +18,8 @@ import { FrotaDto } from '../src/dtos/frota.dto.js';
 import { classificarSemaforoOcupacao } from '../src/services/jornada.service.js';
 import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service.js';
 import { detectarPropulsaoFipe, estimarFichaFipe } from '../src/services/fipe.service.js';
+import { fatorTransitoPorHorario } from '../src/services/routing-provider.service.js';
+import { estimarEtaSegundos } from '../src/services/rota-queue.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -202,4 +204,15 @@ test('Fase 3 FIPE Híbrido: detecta propulsão e estima ficha para caminhão die
     const motoEv = estimarFichaFipe({ brand: 'Voltz', model: 'EVS Work', modelYear: 2024, fuel: 'Elétrico', codeFipe: '899001-0' }, 'motorcycles');
     assert.equal(motoEv.propulsao, 'ELETRICO');
     assert.equal(motoEv.emissoes.co2GPorKm, 0);
+});
+
+test('Fase 4 trânsito por horário e estimativa de ETA na fila de rotas', () => {
+    assert.equal(fatorTransitoPorHorario(8), 1.22);
+    assert.equal(fatorTransitoPorHorario(18), 1.22);
+    assert.equal(fatorTransitoPorHorario(12), 1.1);
+    assert.equal(fatorTransitoPorHorario(15), 1.02);
+
+    const etaPequeno = estimarEtaSegundos({ numClientes: 5, numDias: 1, timeLimit: 10 });
+    const etaGrande = estimarEtaSegundos({ numClientes: 40, numDias: 22, timeLimit: 20 });
+    assert.ok(etaPequeno >= 3 && etaGrande > etaPequeno);
 });

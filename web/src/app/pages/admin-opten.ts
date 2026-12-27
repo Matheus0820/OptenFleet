@@ -34,6 +34,7 @@ const ROTULOS_ACOES: Record<string, string> = {
   REMOVER_USUARIO: 'Usuário removido',
   CONVIDAR_USUARIO: 'Convite de usuário enviado',
   GERAR_ROTA: 'Rota otimizada gerada',
+  REALOCAR_EQUIPE_ROTA: 'Equipe realocada na rota',
   REMOVER_ROTA: 'Rota removida',
   CRIAR_TIPO_SERVICO: 'Tipo de serviço criado',
   ATUALIZAR_TIPO_SERVICO: 'Tipo de serviço atualizado',

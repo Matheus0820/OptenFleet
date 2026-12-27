@@ -260,18 +260,130 @@ export interface Cliente {
   janelaFim: number;
 }
 
-export interface Parada { cliente: string; nome: string; tipoServico: string; chegada: string; saida: string; urlMaps: string; }
+export interface Parada {
+  cliente: string;
+  nome: string;
+  tipoServico: string;
+  corServico?: string;
+  chegada: string;
+  saida: string;
+  urlMaps: string;
+}
+
+export interface MembroEquipeRota {
+  colaboradorId: string;
+  nome: string;
+  funcao: string;
+  motorista: boolean;
+  habilidades?: string[];
+  custoHora?: number;
+}
+
 export interface DiaRota {
-  dia: number; data: string; placa: string; modelo: string; distanciaKm: number; tempoMin: number;
-  litros: number; co2Kg: number; mapsUrl: string; paradas: Parada[];
+  dia: number;
+  data: string;
+  placa: string;
+  modelo: string;
+  propulsao?: Propulsao;
+  alturaMetros?: number;
+  distanciaKm: number;
+  tempoMin: number;
+  margemImprevistoMin?: number;
+  tempoDebitadoMin?: number;
+  litros: number;
+  kwhConsumidos?: number;
+  co2Kg: number;
+  emissoes?: { co2Kg: number; noxG: number; coG: number; mpG: number };
+  custoCombustivelReais?: number;
+  custoEnergiaReais?: number;
+  custoMaoDeObraReais?: number;
+  custoTotalReais?: number;
+  equipe?: MembroEquipeRota[];
+  avisosEquipe?: string[];
+  mapsUrl: string;
+  paradas: Parada[];
 }
+
 export interface ResumoRota {
-  destinos: number; atendidos: number; naoAtendidos: number; veiculosUsados: number;
-  distanciaKm: number; tempoMin: number; litros: number; co2Kg: number; reducaoCo2Kg: number;
+  destinos: number;
+  atendidos: number;
+  naoAtendidos: number;
+  veiculosUsados: number;
+  distanciaKm: number;
+  tempoMin: number;
+  litros: number;
+  kwhTotal?: number;
+  co2Kg: number;
+  reducaoCo2Kg: number;
+  noxG?: number;
+  coG?: number;
+  mpG?: number;
+  custoEnergiaCombustivelReais?: number;
+  custoMaoDeObraReais?: number;
+  custoTotalReais?: number;
+  economiaEvReais?: number;
+  horasDebitadasEquipe?: number;
 }
+
+export type StatusRota = 'NA_FILA' | 'PROCESSANDO' | 'CONCLUIDA' | 'ERRO';
+
 export interface Rota {
-  id: string; nome: string; horizonte: Horizonte; dataInicio: string; fonteMatriz: 'osrm' | 'haversine';
-  resumo: ResumoRota; dias?: DiaRota[]; naoAtendidos?: { cliente: string; nome: string; motivo: string }[];
+  id: string;
+  nome: string;
+  horizonte: Horizonte;
+  dataInicio: string;
+  status?: StatusRota;
+  progressoPct?: number;
+  etapaAtual?: string;
+  etaSegundos?: number;
+  erroMensagem?: string;
+  fonteMatriz?: 'here' | 'valhalla' | 'osrm' | 'haversine';
+  fatorTransito?: number;
+  alertasVia?: string[];
+  resumo: ResumoRota;
+  dias?: DiaRota[];
+  naoAtendidos?: { cliente: string; nome: string; motivo: string }[];
+}
+
+export interface CandidatoRealocacao {
+  colaboradorId: string;
+  nome: string;
+  funcao: string;
+  podeDirigir: boolean;
+  categoriaCnh: string;
+  habilidades: string[];
+  custoHora: number;
+  metaUtilizacaoPct: number;
+  jaAlocadoAqui: boolean;
+  ausenteNaData: boolean;
+  conflitoNoDia: boolean;
+  elegivel: boolean;
+  ocupacaoAtualPct: number;
+  ocupacaoProjetadaPct: number;
+  semaforoAtual: SemaforoOcupacao;
+  semaforoProjetado: SemaforoOcupacao;
+  skillsAtendidas: string[];
+  score: number;
+}
+
+export interface SugestoesEquipeResposta {
+  rotaId: string;
+  diaIdx: number;
+  dia: number;
+  data: string;
+  placa: string;
+  modelo: string;
+  assentosMaximo: number;
+  tempoMin: number;
+  margemImprevistoMin: number;
+  tempoDebitadoMin: number;
+  requisitos: {
+    equipeMinima: number;
+    funcoesObrigatorias: string[];
+    habilidadesObrigatorias: string[];
+  };
+  equipeAtual: MembroEquipeRota[];
+  candidatos: CandidatoRealocacao[];
 }
 
 export interface Dashboard {
