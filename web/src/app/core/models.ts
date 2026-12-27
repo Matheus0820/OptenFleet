@@ -20,7 +20,18 @@ export interface EmpresaResumo {
   limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
   trialAte?: string | null;
   deposito: { nome: string; latitude: number; longitude: number };
-  tema: { corPrimaria: string; corSecundaria: string; modoPadrao: 'claro' | 'escuro' };
+  tema: {
+    corPrimaria: string;
+    corSecundaria: string;
+    modoPadrao: 'claro' | 'escuro';
+    logoDashboardUrl?: string | null;
+    logoRelatorioUrl?: string | null;
+  };
+  tarifas?: {
+    combustivelPorLitro: number;
+    energiaKwh: number;
+    moeda: string;
+  };
   uso?: { veiculos: number; usuarios: number; rotasMes: number };
   createdAt?: string;
 }
@@ -35,6 +46,7 @@ export interface Usuario {
   perfil: string;
   permissoes: string[];
   ativo?: boolean;
+  avatarUrl?: string | null;
   colaborador?: { id: string; funcao: string; horaInicioExpediente: number; horaFimExpediente: number } | null;
   createdAt?: string;
 }
@@ -180,4 +192,38 @@ export interface AuditLogResposta {
   acoesDisponiveis: string[];
   recursosDisponiveis: string[];
   itens: AuditLogItem[];
+}
+
+export interface RelatorioAssinadoItem {
+  id: string;
+  codigo: string;
+  tipo: 'EMISSOES' | 'EQUIPE' | 'COMPLETO';
+  titulo: string;
+  emitidoPorNome: string;
+  hashSha256: string;
+  chavePublicaFingerprint: string;
+  emitidoEm: string;
+  urlValidacao: string;
+}
+
+export interface ValidacaoRelatorioPublica {
+  valido: boolean;
+  integridadeCriptografica: boolean;
+  algoritmo: string;
+  codigo: string;
+  tipo: 'EMISSOES' | 'EQUIPE' | 'COMPLETO';
+  titulo: string;
+  empresa: { nomeFantasia: string; cnpjMascarado: string | null };
+  emitidoEm: string;
+  hashSha256: string;
+  chavePublicaFingerprint: string;
+  resumoPublico: {
+    rotasTotal?: number;
+    distanciaKm?: number;
+    co2Kg?: number;
+    reducaoCo2Kg?: number;
+    colaboradores?: number;
+    horasSemanaisContratadas?: number;
+    horasEmRotaNoMes?: number;
+  };
 }

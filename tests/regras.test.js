@@ -5,6 +5,14 @@ import { co2Kg, co2KgPorKm, arredondar } from '../src/utils/co2.js';
 import ColaboradorService from '../src/services/colaboradores.service.js';
 import { ColaboradorDto } from '../src/dtos/colaboradores.dto.js';
 import { UsuarioDto } from '../src/dtos/usuarios.dto.js';
+import { detectarTipoImagemPorMagicBytes } from '../src/services/upload.service.js';
+import {
+    assinarRelatorio,
+    gerarCodigoVerificacao,
+    mascararCnpj,
+    sha256Hex,
+    verificarAssinaturaRelatorio,
+} from '../src/services/assinatura.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -56,4 +64,43 @@ test('dtos: nunca expõem senha; colaborador traz nome do usuário populado e ca
     assert.equal(semLogin.nome, 'Marcos Campo');
     assert.equal(semLogin.user_id, null);
     assert.equal(semLogin.temLogin, false);
+});
+
+test('Fase 2 upload: valida magic bytes reais e rejeita arquivos forjados/SVG', () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+    const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP')]);
+    const svgMalicioso = Buffer.from('<svg onload="alert(1)"></svg>');
+
+    assert.equal(detectarTipoImagemPorMagicBytes(png), 'png');
+    assert.equal(detectarTipoImagemPorMagicBytes(jpg), 'jpeg');
+    assert.equal(detectarTipoImagemPorMagicBytes(webp), 'webp');
+    assert.equal(detectarTipoImagemPorMagicBytes(svgMalicioso), null);
+    assert.equal(detectarTipoImagemPorMagicBytes(Buffer.from('curto')), null);
+});
+
+test('Fase 2 assinatura digital: assina e verifica manifesto Ed25519 + SHA-256 e mascara CNPJ', () => {
+    const codigo = gerarCodigoVerificacao();
+    assert.match(codigo, /^OPT-\d{4}-[A-F0-9]{8}$/);
+
+    const emitidoEm = new Date('2026-12-27T18:00:00.000Z');
+    const hashSha256 = sha256Hex({ codigo, co2Kg: 120.5 });
+    const { assinaturaEd25519, chavePublicaFingerprint } = assinarRelatorio({
+        codigo, empresaId: '64b000000000000000000010', tipo: 'COMPLETO', hashSha256, emitidoEm,
+    });
+
+    assert.ok(assinaturaEd25519.length > 40);
+    assert.equal(chavePublicaFingerprint.length, 16);
+
+    assert.equal(verificarAssinaturaRelatorio({
+        codigo, empresaId: '64b000000000000000000010', tipo: 'COMPLETO', hashSha256, emitidoEm, assinaturaEd25519,
+    }), true);
+
+    // Qualquer adulteração no hash ou código invalida a assinatura criptográfica.
+    assert.equal(verificarAssinaturaRelatorio({
+        codigo, empresaId: '64b000000000000000000010', tipo: 'COMPLETO', hashSha256: sha256Hex('adulterado'), emitidoEm, assinaturaEd25519,
+    }), false);
+
+    assert.equal(mascararCnpj('12.345.678/0001-90'), '12.***.***/0001-90');
+    assert.equal(mascararCnpj('invalido'), null);
 });

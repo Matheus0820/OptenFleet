@@ -12,6 +12,7 @@ export class UsuarioDto {
         this.perfil = usuario.perfil ?? (usuario.escopo === 'OPTEN_ADMIN' ? 'OPTEN_ADMIN' : (usuario.nivelAcesso === 'Gestor' ? 'ADMIN_EMPRESA' : 'TECNICO_CAMPO'));
         this.permissoes = resolverPermissoes(usuario);
         this.ativo = usuario.ativo ?? true;
+        this.avatarUrl = usuario.avatarUrl ?? null;
         this.colaborador = colaborador ? {
             id: String(colaborador._id ?? colaborador.id),
             funcao: colaborador.funcao,

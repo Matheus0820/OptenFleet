@@ -42,6 +42,7 @@ const usuarioSchema = new mongoose.Schema({
         default: [],
     },
     ativo: { type: Boolean, default: true },
+    avatarUrl: { type: String, default: null },
     tentativasFalhasLogin: { type: Number, default: 0 },
     bloqueadoAte: { type: Date, default: null },
     // Hash bcrypt; nunca retorna em consultas (select:false).

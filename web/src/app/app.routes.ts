@@ -4,6 +4,8 @@ import { authGuard, empresaGuard, optenAdminGuard, permissaoGuard } from './core
 export const routes: Routes = [
   { path: '', pathMatch: 'full', loadComponent: () => import('./pages/landing').then((m) => m.Landing) },
   { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.Login) },
+  { path: 'validar', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
+  { path: 'validar/:codigo', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
   {
     path: '',
     canActivate: [authGuard],

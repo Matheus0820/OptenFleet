@@ -87,6 +87,14 @@ export class Auth {
     try { localStorage.setItem(CHAVE, JSON.stringify(prox)); } catch { /* ignore */ }
   }
 
+  atualizarUsuario(usuario: Usuario) {
+    const atual = this.sessao();
+    if (!atual) return;
+    const prox = { ...atual, usuario: { ...atual.usuario, ...usuario } };
+    this.sessao.set(prox);
+    try { localStorage.setItem(CHAVE, JSON.stringify(prox)); } catch { /* ignore */ }
+  }
+
   login(email: string, senha: string, captchaToken?: string) {
     return this.http.post<RespostaAuth>('/api/login', { email, senha, ...(captchaToken && { captchaToken }) }).pipe(
       tap((r) => this.salvar(r)),

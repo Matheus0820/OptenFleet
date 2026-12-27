@@ -37,10 +37,13 @@ const chamar = (caminho, { metodo = 'GET', corpo, auth, headers = {} } = {}) =>
     });
 
 test('rotas protegidas exigem token (incluindo POST /api/usuarios agora fechado e /api/admin)', async () => {
-    for (const c of ['/api/clientes', '/api/frota', '/api/rotas', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes']) {
+    for (const c of ['/api/clientes', '/api/frota', '/api/rotas', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/relatorios/historico']) {
         assert.equal((await chamar(c)).status, 401, c);
     }
     assert.equal((await chamar('/api/usuarios', { metodo: 'POST', corpo: { nome: 'X', email: 'x@x.com', senha: 'senha123' } })).status, 401);
+    assert.equal((await chamar('/api/relatorios/pdf', { metodo: 'POST', corpo: { tipo: 'COMPLETO' } })).status, 401);
+    assert.equal((await chamar('/api/empresa/logo/dashboard', { metodo: 'POST' })).status, 401);
+    assert.equal((await chamar('/api/auth/perfil/avatar', { metodo: 'POST' })).status, 401);
     const ruim = await fetch(base + '/api/clientes', { headers: { Authorization: 'Bearer lixo' } });
     assert.equal(ruim.status, 401);
 });
@@ -51,7 +54,14 @@ test('RBAC: Colaborador/Técnico não escreve em clientes/frota/rotas nem lê fr
     assert.equal((await chamar('/api/frota', { auth: colab })).status, 403);
     assert.equal((await chamar('/api/rotas', { metodo: 'POST', auth: colab, corpo: {} })).status, 403);
     assert.equal((await chamar('/api/relatorios/emissoes', { auth: colab })).status, 403);
+    assert.equal((await chamar('/api/relatorios/pdf', { metodo: 'POST', auth: colab, corpo: { tipo: 'COMPLETO' } })).status, 403);
+    assert.equal((await chamar('/api/empresa/logo/dashboard', { metodo: 'POST', auth: colab })).status, 403);
     assert.equal((await chamar('/api/usuarios', { auth: colab })).status, 403);
+});
+
+test('Fase 2 validação pública: /api/validar/:codigo é pública e rejeita código malformado com 404', async () => {
+    const r = await chamar('/api/validar/CODIGO-FALSO');
+    assert.equal(r.status, 404);
 });
 
 test('Multi-Tenant & Opten Admin: empresa não acessa /api/admin e usuário sem empresaId é barrado no tenantGuard', async () => {

@@ -7,6 +7,7 @@ import ConfiguracaoService from '../services/configuracoes.service.js';
 import { verificarTurnstile } from '../services/captcha.service.js';
 import { obterDocumentosLegaisAtivos, registrarAceiteLegal } from '../services/legal.service.js';
 import { registrarAudit } from '../services/audit.service.js';
+import { removerArquivoPorUrl, salvarImagemProcessada } from '../services/upload.service.js';
 import UsuarioService from '../services/usuarios.service.js';
 import { UsuarioDto } from '../dtos/usuarios.dto.js';
 import { env } from '../config/env.js';
@@ -25,7 +26,18 @@ const formatarEmpresa = (e) => (e ? {
     limites: e.limites,
     trialAte: e.trialAte,
     deposito: e.deposito,
-    tema: e.tema,
+    tema: {
+        corPrimaria: e.tema?.corPrimaria ?? '#10b981',
+        corSecundaria: e.tema?.corSecundaria ?? '#059669',
+        modoPadrao: e.tema?.modoPadrao ?? 'claro',
+        logoDashboardUrl: e.tema?.logoDashboardUrl ?? null,
+        logoRelatorioUrl: e.tema?.logoRelatorioUrl ?? null,
+    },
+    tarifas: {
+        combustivelPorLitro: e.tarifas?.combustivelPorLitro ?? 6.19,
+        energiaKwh: e.tarifas?.energiaKwh ?? 0.89,
+        moeda: e.tarifas?.moeda ?? 'BRL',
+    },
 } : null);
 
 class AuthController {
@@ -287,6 +299,62 @@ class AuthController {
                 novosCadastrosAbertos: config.comercial.novosCadastrosAbertos,
                 diasTrialPadrao: config.comercial.diasTrialPadrao,
             });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async atualizarPerfil(req, res, next) {
+        try {
+            const usuario = await Usuario.findById(req.usuario.id);
+            if (!usuario || usuario.ativo === false) throw httpError(401, 'Usuário inválido ou inativo.');
+
+            const nome = String(req.body?.nome ?? '').trim();
+            if (nome.length < 2) throw httpError(400, 'O nome deve ter no mínimo 2 caracteres.');
+
+            usuario.nome = nome;
+            await usuario.save();
+            res.status(200).json({ usuario: new UsuarioDto(usuario) });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async uploadAvatar(req, res, next) {
+        try {
+            if (!req.file?.buffer) {
+                throw httpError(400, 'Envie uma imagem PNG, JPEG ou WebP no campo "arquivo".');
+            }
+            const usuario = await Usuario.findById(req.usuario.id);
+            if (!usuario || usuario.ativo === false) throw httpError(401, 'Usuário inválido ou inativo.');
+
+            const antigo = usuario.avatarUrl ?? null;
+            const salvo = await salvarImagemProcessada({
+                buffer: req.file.buffer,
+                categoria: 'avatar',
+                donoId: usuario._id,
+            });
+            usuario.avatarUrl = salvo.url;
+            await usuario.save();
+            if (antigo) await removerArquivoPorUrl(antigo);
+
+            res.status(200).json({ usuario: new UsuarioDto(usuario) });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async removerAvatar(req, res, next) {
+        try {
+            const usuario = await Usuario.findById(req.usuario.id);
+            if (!usuario || usuario.ativo === false) throw httpError(401, 'Usuário inválido ou inativo.');
+
+            const antigo = usuario.avatarUrl ?? null;
+            usuario.avatarUrl = null;
+            await usuario.save();
+            if (antigo) await removerArquivoPorUrl(antigo);
+
+            res.status(200).json({ usuario: new UsuarioDto(usuario) });
         } catch (error) {
             next(error);
         }
