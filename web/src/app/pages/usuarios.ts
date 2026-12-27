@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { Colaborador, ConviteUsuario, Usuario } from '../core/models';
-import { Alerta, ConfirmModal, Modal } from '../shared/ui';
+import { Alerta, ConfirmModal, Modal, PasswordInput } from '../shared/ui';
 
 const PERFIS = [
   { id: 'ADMIN_EMPRESA', rotulo: 'Admin da Empresa' },
@@ -49,7 +49,7 @@ const agrupar = (lista: PermItem[]) => {
 
 @Component({
   selector: 'app-usuarios',
-  imports: [FormsModule, DatePipe, Alerta, Modal, ConfirmModal],
+  imports: [FormsModule, DatePipe, Alerta, Modal, ConfirmModal, PasswordInput],
   template: `
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div>
@@ -274,7 +274,7 @@ const agrupar = (lista: PermItem[]) => {
             </div>
             <div>
               <label class="label" for="us">{{ editandoId() ? 'Nova senha (opcional)' : 'Senha inicial' }}</label>
-              <input id="us" class="input" type="password" name="us" [(ngModel)]="f.senha" [required]="!editandoId()" minlength="6" />
+              <app-password-input inputId="us" name="us" [(valor)]="f.senha" [required]="!editandoId()" [minlength]="6" autocomplete="new-password" />
             </div>
           </div>
 

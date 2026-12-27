@@ -7,7 +7,7 @@ import { Subscription } from 'rxjs';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { AdminResumo, AuditLogItem, AuditLogResposta, ChamadoSuporte, ConfiguracaoSistema, EmpresaResumo } from '../core/models';
-import { Alerta, DatePickerPtBr, Modal } from '../shared/ui';
+import { Alerta, DatePickerPtBr, Modal, PasswordInput } from '../shared/ui';
 
 type AbaAdmin = 'resumo' | 'empresas' | 'chamados' | 'configuracoes' | 'auditoria';
 
@@ -75,7 +75,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
 
 @Component({
   selector: 'app-admin-opten',
-  imports: [FormsModule, DatePipe, Alerta, Modal, DatePickerPtBr],
+  imports: [FormsModule, DatePipe, Alerta, Modal, DatePickerPtBr, PasswordInput],
   template: `
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -511,7 +511,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             <div class="border-t border-gray-100 pt-3 sm:col-span-2 dark:border-gray-800"><p class="label">Administrador inicial (opcional)</p></div>
             <div class="sm:col-span-2"><label class="label" for="ean">Nome</label><input id="ean" class="input" name="ean" [(ngModel)]="fe.adminNome" /></div>
             <div><label class="label" for="eae">E-mail</label><input id="eae" class="input" type="email" name="eae" [(ngModel)]="fe.adminEmail" /></div>
-            <div><label class="label" for="eas">Senha</label><input id="eas" class="input" type="password" name="eas" [(ngModel)]="fe.adminSenha" /></div>
+            <div><label class="label" for="eas">Senha</label><app-password-input inputId="eas" name="eas" [(valor)]="fe.adminSenha" autocomplete="new-password" /></div>
           }
 
           <div class="space-y-3 sm:col-span-2">

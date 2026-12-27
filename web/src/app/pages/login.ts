@@ -4,14 +4,14 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Auth } from '../core/auth';
 import { mensagemErro } from '../core/api';
-import { Alerta, Modal } from '../shared/ui';
+import { Alerta, Modal, PasswordInput } from '../shared/ui';
 
 type ModoLogin = 'login' | 'onboarding' | 'convite';
 type DocLegal = { versao: string; conteudo: string };
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, Alerta, Modal],
+  imports: [FormsModule, Alerta, Modal, PasswordInput],
   template: `
     <div class="flex min-h-screen items-center justify-center bg-[#F9FBF9] p-4 dark:bg-gray-950">
       <form class="card animate-fadeIn w-full max-w-md space-y-5 p-8 sm:p-10" (ngSubmit)="enviar()">
@@ -44,7 +44,7 @@ type DocLegal = { versao: string; conteudo: string };
 
         @if (modo() === 'login') {
           <div><label class="label" for="email">E-mail</label><input id="email" class="input" type="email" name="email" [(ngModel)]="email" required autocomplete="username" /></div>
-          <div><label class="label" for="senha">Senha</label><input id="senha" class="input" type="password" name="senha" [(ngModel)]="senha" required minlength="6" autocomplete="current-password" /></div>
+          <div><label class="label" for="senha">Senha</label><app-password-input inputId="senha" name="senha" [(valor)]="senha" [required]="true" [minlength]="6" autocomplete="current-password" /></div>
         }
 
         @if (modo() === 'onboarding') {
@@ -54,7 +54,7 @@ type DocLegal = { versao: string; conteudo: string };
           <div><label class="label" for="email2">E-mail corporativo</label><input id="email2" class="input" type="email" name="email2" [(ngModel)]="email" required autocomplete="username" /></div>
           <div>
             <label class="label" for="senha2">Senha</label>
-            <input id="senha2" class="input" type="password" name="senha2" [(ngModel)]="senha" required minlength="8" autocomplete="new-password" />
+            <app-password-input inputId="senha2" name="senha2" [(valor)]="senha" [required]="true" [minlength]="8" autocomplete="new-password" />
             <p class="mt-1 text-[11px] text-gray-400">Mínimo 8 caracteres, com ao menos um número.</p>
           </div>
           <label class="flex items-start gap-2.5 text-xs text-gray-600 dark:text-gray-300">
@@ -72,7 +72,7 @@ type DocLegal = { versao: string; conteudo: string };
           <div><label class="label" for="tok">Código do convite</label><input id="tok" class="input font-mono text-xs" name="tok" [(ngModel)]="tokenConvite" required /></div>
           <div>
             <label class="label" for="senha3">Defina sua senha</label>
-            <input id="senha3" class="input" type="password" name="senha3" [(ngModel)]="senha" required minlength="6" autocomplete="new-password" />
+            <app-password-input inputId="senha3" name="senha3" [(valor)]="senha" [required]="true" [minlength]="6" autocomplete="new-password" />
           </div>
           <label class="flex items-start gap-2.5 text-xs text-gray-600 dark:text-gray-300">
             <input type="checkbox" name="aceiteC" [(ngModel)]="aceiteTermos" class="mt-0.5 accent-emerald-600" required />

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { Colaborador, Usuario } from '../core/models';
-import { Alerta, ConfirmModal, Modal } from '../shared/ui';
+import { Alerta, ConfirmModal, Modal, PasswordInput } from '../shared/ui';
 
 const FUNCOES = ['Ajudante', 'Técnico', 'Engenheiro', 'Estagiário'];
 const PERFIS = [
@@ -18,7 +18,7 @@ type ModoAcesso = 'sem_login' | 'existente' | 'criar';
 
 @Component({
   selector: 'app-colaboradores',
-  imports: [FormsModule, Alerta, Modal, ConfirmModal],
+  imports: [FormsModule, Alerta, Modal, ConfirmModal, PasswordInput],
   template: `
     <div class="mb-8 flex items-center justify-between">
       <div>
@@ -177,7 +177,7 @@ type ModoAcesso = 'sem_login' | 'existente' | 'criar';
                   </div>
                   <div>
                     <label class="label" for="acSenha">Senha inicial</label>
-                    <input id="acSenha" class="input" type="password" name="acSenha" [(ngModel)]="f.acessoSenha" required minlength="6" placeholder="Mín. 6 chars + número" />
+                    <app-password-input inputId="acSenha" name="acSenha" [(valor)]="f.acessoSenha" [required]="true" [minlength]="6" placeholder="Mín. 6 chars + número" autocomplete="new-password" />
                   </div>
                   <div>
                     <label class="label" for="acPerfil">Perfil de acesso</label>

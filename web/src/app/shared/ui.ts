@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, inject, input, model, output, signal, viewChild } from '@angular/core';
 
 let modalIdSeq = 0;
 
@@ -533,6 +533,57 @@ export class ConfirmModal {
   carregando = input(false);
   confirmar = output<void>();
   cancelar = output<void>();
+}
+
+@Component({
+  selector: 'app-password-input',
+  host: { class: 'relative block' },
+  template: `
+    <input [id]="inputId()"
+           class="input pr-11!"
+           [type]="visivel() ? 'text' : 'password'"
+           [name]="name()"
+           [value]="valor()"
+           (input)="aoDigitar($event)"
+           [required]="required()"
+           [attr.minlength]="minlength()"
+           [attr.autocomplete]="autocomplete() || null"
+           [placeholder]="placeholder()" />
+    <button type="button"
+            (mousedown)="$event.preventDefault()"
+            (click)="visivel.set(!visivel())"
+            [attr.aria-label]="visivel() ? 'Ocultar senha' : 'Mostrar senha'"
+            [attr.aria-pressed]="visivel()"
+            [title]="visivel() ? 'Ocultar senha' : 'Mostrar senha'"
+            class="absolute right-2.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-emerald-600 dark:hover:bg-gray-700 dark:hover:text-emerald-400">
+      @if (visivel()) {
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12a11.05 11.05 0 0 1 5.06-5.94"/>
+          <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.05 11.05 0 0 1-2.16 3.19"/>
+          <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+          <path d="m1 1 22 22"/>
+        </svg>
+      } @else {
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      }
+    </button>`,
+})
+export class PasswordInput {
+  valor = model('');
+  inputId = input('');
+  name = input('');
+  placeholder = input('');
+  autocomplete = input('');
+  required = input(false);
+  minlength = input<number | null>(null);
+  visivel = signal(false);
+
+  aoDigitar(ev: Event) {
+    this.valor.set((ev.target as HTMLInputElement).value);
+  }
 }
 
 @Component({
