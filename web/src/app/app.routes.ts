@@ -4,6 +4,9 @@ import { authGuard, empresaGuard, optenAdminGuard, permissaoGuard } from './core
 export const routes: Routes = [
   { path: '', pathMatch: 'full', loadComponent: () => import('./pages/landing').then((m) => m.Landing) },
   { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.Login) },
+  { path: 'esqueci-senha', loadComponent: () => import('./pages/esqueci-senha').then((m) => m.EsqueciSenhaPage) },
+  { path: 'definir-senha/:token', loadComponent: () => import('./pages/definir-senha').then((m) => m.DefinirSenhaPage) },
+  { path: 'redefinir-senha/:token', loadComponent: () => import('./pages/definir-senha').then((m) => m.DefinirSenhaPage) },
   { path: 'validar', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
   { path: 'validar/:codigo', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
   { path: 'legal', loadComponent: () => import('./pages/legal').then((m) => m.LegalPage) },

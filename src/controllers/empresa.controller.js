@@ -7,6 +7,7 @@ import { registrarAudit } from '../services/audit.service.js';
 import { removerArquivoPorUrl, salvarImagemProcessada } from '../services/upload.service.js';
 import TarifasRegionaisService, { UFS_BRASIL } from '../services/tarifas-regionais.service.js';
 import { cancelarEncerramentoLgpd, exportarDadosEmpresaLgpd, solicitarEncerramentoLgpd } from '../services/legal.service.js';
+import EmailService from '../services/email.service.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
 const inicioDoMes = () => {
@@ -268,6 +269,16 @@ class EmpresaController {
                 recursoId: req.empresaId,
                 detalhes: resultado,
             });
+            if (req.usuario?.email) {
+                const emp = await Empresa.findById(req.empresaId).select('nomeFantasia').lean();
+                EmailService.enviarAvisoLgpd({
+                    email: req.usuario.email,
+                    empresaNome: emp?.nomeFantasia ?? 'Empresa',
+                    acao: 'AGENDAR',
+                    dataAgendada: resultado.encerramentoAgendadoPara,
+                    empresaId: req.empresaId,
+                });
+            }
             res.status(200).json(resultado);
         } catch (error) {
             next(error);
@@ -283,6 +294,15 @@ class EmpresaController {
                 recurso: 'Empresa',
                 recursoId: req.empresaId,
             });
+            if (req.usuario?.email) {
+                const emp = await Empresa.findById(req.empresaId).select('nomeFantasia').lean();
+                EmailService.enviarAvisoLgpd({
+                    email: req.usuario.email,
+                    empresaNome: emp?.nomeFantasia ?? 'Empresa',
+                    acao: 'CANCELAR',
+                    empresaId: req.empresaId,
+                });
+            }
             res.status(200).json(resultado);
         } catch (error) {
             next(error);

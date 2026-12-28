@@ -11,6 +11,9 @@ const router = Router();
 router.post('/login', loginRateLimit, AuthController.login);
 router.post('/onboarding/empresa', loginRateLimit, AuthController.onboardingEmpresa);
 router.post('/auth/aceitar-convite', loginRateLimit, AuthController.aceitarConvite);
+router.post('/auth/esqueci-senha', loginRateLimit, AuthController.esqueciSenha);
+router.get('/auth/token-senha/:token', AuthController.validarTokenSenha);
+router.post('/auth/definir-senha', loginRateLimit, AuthController.definirSenha);
 router.post('/auth/refresh', AuthController.refresh);
 router.get('/legal/documentos-ativos', AuthController.documentosLegais);
 

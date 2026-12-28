@@ -74,6 +74,15 @@ test('Fase 6 Webhook Asaas: rejeita requisições sem token válido com 401', as
     assert.equal(r.status, 401);
 });
 
+test('Fase 7 Auth Senha por E-mail: rotas públicas validam formato de token e e-mail', async () => {
+    const r1 = await chamar('/api/auth/token-senha/token-invalido');
+    assert.equal(r1.status, 400);
+    const r2 = await chamar('/api/auth/esqueci-senha', { metodo: 'POST', corpo: { email: 'invalido' } });
+    assert.equal(r2.status, 400);
+    const r3 = await chamar('/api/auth/definir-senha', { metodo: 'POST', corpo: { token: 'curto', senha: '123' } });
+    assert.equal(r3.status, 400);
+});
+
 test('Fase 5 Driver API pública: /api/v1/driver/:token rejeita token inválido com 404', async () => {
     const r = await chamar('/api/v1/driver/token-invalido-123');
     assert.equal(r.status, 404);
@@ -91,6 +100,8 @@ test('Multi-Tenant & Opten Admin: empresa não acessa /api/admin e usuário sem 
     assert.equal((await chamar('/api/admin/empresas', { auth: gestorEmpresa })).status, 403);
     assert.equal((await chamar('/api/admin/catalogo', { auth: gestorEmpresa })).status, 403);
     assert.equal((await chamar('/api/admin/faturamento', { auth: gestorEmpresa })).status, 403);
+    assert.equal((await chamar('/api/admin/email/status', { auth: gestorEmpresa })).status, 403);
+    assert.equal((await chamar('/api/admin/email/testar', { metodo: 'POST', auth: gestorEmpresa, corpo: { para: 'x@y.com' } })).status, 403);
 
     const semEmpresa = { nivelAcesso: 'Gestor', escopo: 'EMPRESA', empresaId: null };
     assert.equal((await chamar('/api/clientes', { auth: semEmpresa })).status, 403);

@@ -28,6 +28,8 @@ import { interpretarResultado, precoCombustivelParaVeiculo } from '../src/servic
 import { escolherMelhorAlternativa, filtrarImprevistosNoTrajeto } from '../src/services/imprevisto-via.service.js';
 import BillingService, { calcularValorAssinatura } from '../src/services/billing.service.js';
 import { agregarFaturamento } from '../src/services/admin-faturamento.service.js';
+import EmailService, { montarLayoutEmail } from '../src/services/email.service.js';
+import { hashTokenSenha, mascararEmail } from '../src/services/senha-token.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -395,4 +397,47 @@ test('Fase 6 Relatório Administrativo de Faturamento: agrega por plano, fidelid
     assert.equal(rel.porPlano.find((p) => p.plano === 'Enterprise').valorReais, 8088);
     assert.equal(rel.porFidelidade.find((c) => c.ciclo === 'ANUAL').valorReais, 8088);
     assert.equal(rel.porFidelidade.find((c) => c.ciclo === 'MENSAL').valorReais, 349);
+});
+
+test('Fase 7 SMTP & Tokens de Senha: modo simulado, templates HTML seguros e mascaramento de e-mail', async () => {
+    const prevUser = process.env.SMTP_USER;
+    const prevPass = process.env.SMTP_PASS;
+    try {
+        delete process.env.SMTP_USER;
+        delete process.env.SMTP_PASS;
+        const st = EmailService.statusSmtp();
+        assert.equal(st.configurado, false);
+        assert.equal(st.modo, 'SIMULADO');
+
+        const html = montarLayoutEmail({
+            titulo: 'Defina sua senha',
+            saudacao: 'Olá, <script>alert(1)</script>',
+            paragrafos: ['Bem-vindo ao sistema.'],
+            ctaTexto: 'Definir senha',
+            ctaLink: 'http://localhost:3000/definir-senha/abc',
+        });
+        assert.ok(html.includes('Opt.en Solution'));
+        assert.ok(html.includes('&lt;script&gt;'));
+        assert.ok(!html.includes('<script>'));
+
+        const envio = await EmailService.enviarDefinicaoSenha({
+            nome: 'Maria',
+            email: 'maria@opten.com',
+            empresaNome: 'Solar RN',
+            link: 'http://localhost:3000/definir-senha/1234',
+        });
+        assert.equal(envio.ok, true);
+        assert.equal(envio.status, 'SIMULADO');
+    } finally {
+        if (prevUser !== undefined) process.env.SMTP_USER = prevUser;
+        if (prevPass !== undefined) process.env.SMTP_PASS = prevPass;
+    }
+
+    assert.equal(mascararEmail('joao.silva@opten.com'), 'jo***@opten.com');
+    assert.equal(mascararEmail('a@b.com'), 'a***@b.com');
+    const h1 = hashTokenSenha('tok-teste-1');
+    const h2 = hashTokenSenha('tok-teste-1');
+    assert.equal(h1.length, 64);
+    assert.equal(h1, h2);
+    assert.notEqual(h1, hashTokenSenha('tok-teste-2'));
 });

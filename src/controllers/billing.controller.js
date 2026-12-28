@@ -1,4 +1,7 @@
 import BillingService from '../services/billing.service.js';
+import EmailService from '../services/email.service.js';
+import { obterBaseUrlPublica } from '../services/senha-token.service.js';
+import Empresa from '../models/empresas.model.js';
 import { registrarAudit } from '../services/audit.service.js';
 
 class BillingController {
@@ -25,6 +28,19 @@ class BillingController {
                 recursoId: resultado.fatura.id,
                 detalhes: { plano, ciclo, formaPagamento, valorReais: resultado.fatura.valorReais, provedor: resultado.modoGateway },
             });
+            if (req.usuario?.email) {
+                const emp = await Empresa.findById(req.empresaId).select('nomeFantasia').lean();
+                EmailService.enviarAvisoFatura({
+                    email: req.usuario.email,
+                    empresaNome: emp?.nomeFantasia ?? 'Empresa',
+                    plano: resultado.fatura.plano,
+                    ciclo: resultado.fatura.ciclo,
+                    valorReais: resultado.fatura.valorReais,
+                    status: resultado.fatura.status,
+                    linkAssinatura: `${obterBaseUrlPublica(req)}/assinatura`,
+                    empresaId: req.empresaId,
+                });
+            }
             res.status(201).json(resultado);
         } catch (e) { next(e); }
     }
@@ -42,6 +58,19 @@ class BillingController {
                 recursoId: resultado.fatura.id,
                 detalhes: { plano: resultado.fatura.plano, valorReais: resultado.fatura.valorReais },
             });
+            if (req.usuario?.email) {
+                const emp = await Empresa.findById(req.empresaId).select('nomeFantasia').lean();
+                EmailService.enviarAvisoFatura({
+                    email: req.usuario.email,
+                    empresaNome: emp?.nomeFantasia ?? 'Empresa',
+                    plano: resultado.fatura.plano,
+                    ciclo: resultado.fatura.ciclo,
+                    valorReais: resultado.fatura.valorReais,
+                    status: 'PAGA',
+                    linkAssinatura: `${obterBaseUrlPublica(req)}/assinatura`,
+                    empresaId: req.empresaId,
+                });
+            }
             res.status(200).json(resultado);
         } catch (e) { next(e); }
     }

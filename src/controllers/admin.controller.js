@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import Empresa, { LIMITES_POR_PLANO, PLANOS_EMPRESA, STATUS_EMPRESA } from '../models/empresas.model.js';
 import Usuario from '../models/usuarios.model.js';
@@ -8,6 +9,8 @@ import AuditLog from '../models/audit.model.js';
 import ConfiguracaoService from '../services/configuracoes.service.js';
 import SessaoService from '../services/sessoes.service.js';
 import AdminFaturamentoService from '../services/admin-faturamento.service.js';
+import EmailService from '../services/email.service.js';
+import SenhaTokenService, { obterBaseUrlPublica } from '../services/senha-token.service.js';
 import { registrarAudit } from '../services/audit.service.js';
 import { UsuarioDto } from '../dtos/usuarios.dto.js';
 import { env } from '../config/env.js';
@@ -84,7 +87,7 @@ class AdminController {
                 nomeFantasia, razaoSocial, cnpj,
                 plano = 'Starter', status = 'ATIVA',
                 limites,
-                adminNome, adminEmail, adminSenha,
+                adminNome, adminEmail, adminSenha, adminEnviarEmail,
             } = req.body ?? {};
 
             if (!nomeFantasia?.trim()) throw httpError(400, 'Informe o nome fantasia da empresa.');
@@ -121,8 +124,12 @@ class AdminController {
             });
 
             let adminCriado = null;
-            if (adminEmail?.trim() && adminSenha) {
-                if (String(adminSenha).length < 6) throw httpError(400, 'A senha do administrador deve ter ao menos 6 caracteres.');
+            if (adminEmail?.trim() && (adminSenha || adminEnviarEmail)) {
+                const usarLinkEmail = Boolean(adminEnviarEmail) || !adminSenha;
+                if (!usarLinkEmail && String(adminSenha).length < 6) {
+                    throw httpError(400, 'A senha do administrador deve ter ao menos 6 caracteres.');
+                }
+                const senhaFinal = usarLinkEmail ? crypto.randomBytes(32).toString('hex') : String(adminSenha);
                 const u = await Usuario.create({
                     nome: (adminNome || `Admin ${nomeFantasia}`).trim(),
                     email: adminEmail.trim().toLowerCase(),
@@ -132,9 +139,35 @@ class AdminController {
                     perfil: 'ADMIN_EMPRESA',
                     permissoes: [],
                     ativo: true,
-                    senha: await bcrypt.hash(adminSenha, env.bcryptRounds),
+                    senha: await bcrypt.hash(senhaFinal, env.bcryptRounds),
                 });
                 adminCriado = new UsuarioDto(u);
+
+                if (usarLinkEmail) {
+                    const tok = await SenhaTokenService.gerarToken({
+                        usuarioId: u._id,
+                        tipo: 'DEFINIR',
+                        criadoPorId: req.usuario?.id ?? null,
+                        ip: req.ip,
+                    });
+                    EmailService.enviarDefinicaoSenha({
+                        nome: u.nome,
+                        email: u.email,
+                        empresaNome: empresa.nomeFantasia,
+                        link: `${obterBaseUrlPublica(req)}/definir-senha/${tok.token}`,
+                        expiraHoras: tok.expiraHoras,
+                        empresaId: empresa._id,
+                    });
+                } else {
+                    EmailService.enviarBoasVindasEmpresa({
+                        nome: u.nome,
+                        email: u.email,
+                        empresaNome: empresa.nomeFantasia,
+                        plano: empresa.plano,
+                        linkLogin: `${obterBaseUrlPublica(req)}/login`,
+                        empresaId: empresa._id,
+                    });
+                }
             }
 
             await registrarAudit({
@@ -380,6 +413,23 @@ class AdminController {
                 chamado.status = 'EM_ATENDIMENTO';
             }
             await chamado.save();
+            if (!interna && chamado.empresa) {
+                const adminEmp = await Usuario.findOne({ empresa: chamado.empresa, escopo: 'EMPRESA', ativo: { $ne: false } })
+                    .sort({ perfil: 1 })
+                    .select('email')
+                    .lean();
+                if (adminEmp?.email) {
+                    EmailService.enviarAvisoChamado({
+                        email: adminEmp.email,
+                        titulo: chamado.titulo,
+                        protocolo: chamado.protocolo || String(chamado._id).slice(-6).toUpperCase(),
+                        status: chamado.status,
+                        mensagem: texto.trim().slice(0, 220),
+                        linkSuporte: `${obterBaseUrlPublica(req)}/suporte`,
+                        empresaId: chamado.empresa,
+                    });
+                }
+            }
             res.status(200).json({ id: String(chamado._id), status: chamado.status, mensagens: chamado.mensagens });
         } catch (error) {
             next(error);
@@ -520,6 +570,48 @@ class AdminController {
             res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             res.setHeader('Content-Disposition', `attachment; filename="${nomeArquivo}"`);
             res.status(200).send(xlsxBuffer);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async emailStatus(req, res, next) {
+        try {
+            const [status, logs] = await Promise.all([
+                Promise.resolve(EmailService.statusSmtp()),
+                EmailService.listarLogs(req.query.limite ?? 30),
+            ]);
+            res.status(200).json({ status, logs });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async emailTestar(req, res, next) {
+        try {
+            const para = String(req.body?.para || req.usuario?.email || '').trim().toLowerCase();
+            if (!para || !para.includes('@')) {
+                throw httpError(400, 'Informe um e-mail de destino válido para o teste.');
+            }
+            const resultado = await EmailService.enviarTeste({
+                para,
+                solicitadoPor: req.usuario?.nome ?? 'Admin Opten Solution',
+            });
+            await registrarAudit({
+                req,
+                acao: 'ADMIN_TESTAR_SMTP',
+                recurso: 'Email',
+                detalhes: { para, status: resultado.status },
+            });
+            if (!resultado.ok) {
+                throw httpError(502, `Falha ao enviar e-mail de teste: ${resultado.erro}`);
+            }
+            res.status(200).json({
+                message: resultado.status === 'SIMULADO'
+                    ? `E-mail de teste registrado em Modo Simulado para ${para}. Configure SMTP_USER e SMTP_PASS no .env para disparo real via Gmail.`
+                    : `E-mail de teste enviado com sucesso para ${para}!`,
+                ...resultado,
+            });
         } catch (error) {
             next(error);
         }

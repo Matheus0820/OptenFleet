@@ -18,6 +18,7 @@ router.delete('/convites/:id', requirePermission('usuarios:gerenciar'), UsuarioC
 
 router.get('/', requirePermission('usuarios:ver'), UsuarioController.findAll);
 router.post('/', requirePermission('usuarios:gerenciar'), validatorUsuarios, verificarErros, UsuarioController.create);
+router.post('/:id/reenviar-link-senha', requirePermission('usuarios:gerenciar'), UsuarioController.reenviarLinkSenha);
 router.get('/:id', requirePermission('usuarios:ver'), UsuarioController.findById);
 router.put('/:id', requirePermission('usuarios:gerenciar'), regrasValidacaoUsuarioPatch, verificarErros, UsuarioController.put);
 router.patch('/:id', requirePermission('usuarios:gerenciar'), regrasValidacaoUsuarioPatch, verificarErros, UsuarioController.patch);
