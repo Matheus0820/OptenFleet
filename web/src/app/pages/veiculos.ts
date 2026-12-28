@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
@@ -67,99 +67,139 @@ interface AnoOpcaoUnificada {
   selector: 'app-veiculos',
   imports: [FormsModule, DecimalPipe, Alerta, Modal, ConfirmModal],
   template: `
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">Frota Operacional</h2>
-        <p class="text-xs text-gray-400">Cadastre carros, motos, utilitários, vans, elétricos e caminhões com preenchimento automático de consumo, autonomia, altura e emissões multigás.</p>
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Frota Operacional</h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Gerencie carros, motos, vans e caminhões com ficha técnica automática de consumo, autonomia e emissões.</p>
       </div>
       @if (auth.temPermissao('frota:gerenciar')) {
-        <button class="btn-primary" type="button" (click)="abrir()">+ Cadastrar Veículo</button>
+        <button class="btn-primary" type="button" (click)="abrir()">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Cadastrar Veículo
+        </button>
       }
     </div>
 
     <app-alerta [texto]="erro()" />
 
-    <div class="card mt-4 overflow-x-auto">
-      <table class="w-full min-w-[820px] text-left text-sm">
-        <thead class="bg-gray-50 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:bg-gray-800">
+    <!-- Faixa compacta de 4 micro-KPIs -->
+    <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total na frota</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ itens().length }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Veículos ativos</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Elétricos (Zero CO₂)</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400">{{ totalEletricos() }}</p>
+        <p class="mt-0.5 text-[11px] font-medium text-emerald-600/80 dark:text-emerald-400/80">{{ pctEletricos() }}% da frota</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Autonomia média</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ autonomiaMedia() | number: '1.0-0' }} km</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Por ciclo completo</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Capacidade total</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ capacidadeTotalKg() | number: '1.0-0' }} kg</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ assentosTotal() }} lugares disponíveis</p>
+      </div>
+    </div>
+
+    <!-- Barra de busca e filtros -->
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="relative w-full max-w-xs">
+        <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text"
+               class="input py-2! pl-9! text-xs!"
+               [ngModel]="busca()"
+               (ngModelChange)="busca.set($event)"
+               placeholder="Buscar placa, marca ou modelo…" />
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        @for (op of filtrosLista; track op.id) {
+          <button type="button" (click)="filtro.set(op.id)"
+                  class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
+                  [class]="filtro() === op.id
+                    ? 'border-slate-900 bg-slate-900 text-white dark:border-emerald-500 dark:bg-emerald-600'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'">
+            {{ op.rotulo }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/90">
+      <table class="w-full min-w-[780px] text-left text-sm">
+        <thead class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
           <tr>
-            <th class="th">Veículo</th>
-            <th class="th">Propulsão</th>
-            <th class="th">Capacidade & Altura</th>
-            <th class="th">Autonomia</th>
-            <th class="th text-emerald-600 dark:text-emerald-400">Emissões / km</th>
+            <th class="px-5 py-3">Veículo</th>
+            <th class="px-5 py-3">Combustível</th>
+            <th class="px-5 py-3">Capacidade</th>
+            <th class="px-5 py-3">Autonomia</th>
+            <th class="px-5 py-3">Emissão CO₂</th>
             @if (auth.temPermissao('frota:gerenciar')) {
-              <th class="th text-center">Ações</th>
+              <th class="px-5 py-3 text-right">Ações</th>
             }
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
-          @for (v of itens(); track v.id) {
-            <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/50">
-              <td class="px-6 py-4">
-                <p class="font-bold dark:text-white">{{ v.marca }} {{ v.modelo }}</p>
-                <p class="text-[11px] text-gray-400">
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
+          @for (v of itensFiltrados(); track v.id) {
+            <tr class="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-5 py-3.5">
+                <p class="font-semibold text-slate-900 dark:text-white">{{ v.marca }} {{ v.modelo }}</p>
+                <p class="mt-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                   {{ v.placa }} · {{ v.anoFabricacao }} · {{ rotuloTipoVeiculo(v.tipoVeiculo) }}
                   @if (v.versao) { · {{ v.versao }} }
                 </p>
               </td>
-              <td class="px-6 py-4">
-                <span class="badge gap-1" [class]="classePropulsao(v.propulsao)">
-                  @if (v.propulsao === 'ELETRICO') {
-                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
-                  } @else if (v.propulsao === 'HIBRIDO') {
-                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
-                  } @else {
-                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 22V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 22h10M13 10h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0V9l-3-3"/><path d="M6 10h4"/></svg>
-                  }
+              <td class="px-5 py-3.5">
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  <span class="h-1.5 w-1.5 rounded-full" [class]="corPontoPropulsao(v.propulsao)"></span>
                   {{ rotuloPropulsaoCurto(v.propulsao) }}
                 </span>
-                <span class="mt-1 block text-[10px] text-gray-400">{{ v.categoria }}</span>
+                <span class="mt-1 block text-[11px] text-slate-400">{{ v.categoria }}</span>
               </td>
-              <td class="px-6 py-4 text-xs text-gray-600 dark:text-gray-300">
-                <p class="font-bold">{{ v.capacidadeCarga }} {{ v.categoria === 'Pessoas' ? 'pessoas' : 'itens' }}</p>
-                <p class="mt-0.5 inline-flex flex-wrap items-center gap-1 text-[10px] text-gray-400">
-                  <span>{{ v.capacidadeCargaKg ?? 600 }} kg · {{ v.capacidadePessoas ?? 2 }} lug. ·</span>
-                  <span class="inline-flex items-center gap-0.5" title="Altura máxima do veículo">
-                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>
-                    {{ (v.alturaMetros ?? 1.85) | number: '1.2-2' }}m
-                  </span>
+              <td class="px-5 py-3.5 text-xs tabular-nums text-slate-700 dark:text-slate-300">
+                <p class="font-semibold text-slate-900 dark:text-white">{{ v.capacidadeCargaKg ?? 600 }} kg</p>
+                <p class="mt-0.5 text-[11px] text-slate-400">
+                  {{ v.capacidadeCarga }} {{ v.categoria === 'Pessoas' ? 'pessoas' : 'itens' }} · {{ v.capacidadePessoas ?? 2 }} lug.
                 </p>
               </td>
-              <td class="px-6 py-4 text-xs text-gray-600 dark:text-gray-300">
-                <p class="font-bold">{{ v.autonomiaKm | number: '1.0-0' }} km</p>
+              <td class="px-5 py-3.5 text-xs tabular-nums text-slate-700 dark:text-slate-300">
+                <p class="font-semibold text-slate-900 dark:text-white">{{ v.autonomiaKm | number: '1.0-0' }} km</p>
                 @if (v.propulsao === 'ELETRICO') {
-                  <p class="text-[10px] text-emerald-600 dark:text-emerald-400">
+                  <p class="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
                     {{ v.capacidadeBateriaKwh ?? '—' }} kWh · {{ v.consumoKwhPorKm | number: '1.2-3' }} kWh/km
                   </p>
                 } @else {
-                  <p class="text-[10px] text-gray-400">
-                    {{ v.capacidadeMaximaTanque }}L · {{ v.quilometroPorLitro | number: '1.1-1' }} km/L
+                  <p class="mt-0.5 text-[11px] text-slate-400">
+                    {{ v.capacidadeMaximaTanque }} L · {{ v.quilometroPorLitro | number: '1.1-1' }} km/L
                   </p>
                 }
               </td>
-              <td class="px-6 py-4">
+              <td class="px-5 py-3.5 tabular-nums">
                 @if (v.propulsao === 'ELETRICO' || v.emissaoCo2KgPorKm === 0) {
-                  <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                    0 kg CO₂
-                  </span>
-                  <span class="mt-0.5 block text-[10px] text-emerald-600/80 dark:text-emerald-400">Zero emissões locais</span>
+                  <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">0 g/km</p>
+                  <p class="mt-0.5 text-[11px] text-emerald-600/80 dark:text-emerald-400/80">Zero emissões locais</p>
                 } @else {
-                  <p class="font-black text-emerald-600 dark:text-emerald-400">{{ v.emissaoCo2KgPorKm | number: '1.2-3' }} kg CO₂</p>
+                  <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">{{ v.emissaoCo2KgPorKm | number: '1.2-3' }} kg/km</p>
                   @if (v.emissoes; as em) {
-                    <p class="text-[10px] text-gray-400">
-                      NOx {{ em.noxGPorKm | number: '1.2-3' }}g · CO {{ em.coGPorKm | number: '1.2-2' }}g · MP {{ em.mpGPorKm | number: '1.3-4' }}g
+                    <p class="mt-0.5 text-[11px] text-slate-400">
+                      NOx {{ em.noxGPorKm | number: '1.2-3' }}g · CO {{ em.coGPorKm | number: '1.2-2' }}g
                     </p>
                   }
                 }
               </td>
               @if (auth.temPermissao('frota:gerenciar')) {
-                <td class="px-6 py-4 text-center">
+                <td class="px-5 py-3.5 text-right">
                   <div class="inline-flex items-center gap-1">
-                    <button class="p-2 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + v.placa" (click)="editar(v)">
-                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    <button class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-white"
+                            type="button" [attr.aria-label]="'Editar ' + v.placa" (click)="editar(v)">
+                      Editar
                     </button>
-                    <button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + v.placa" (click)="pedirRemocao(v)">
+                    <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                            type="button" [attr.aria-label]="'Remover ' + v.placa" (click)="pedirRemocao(v)">
                       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
                     </button>
                   </div>
@@ -167,7 +207,11 @@ interface AnoOpcaoUnificada {
               }
             </tr>
           } @empty {
-            <tr><td colspan="6" class="px-6 py-8 text-center text-gray-400">Nenhum veículo cadastrado.</td></tr>
+            <tr>
+              <td colspan="6" class="px-5 py-10 text-center text-xs text-slate-400">
+                {{ busca() || filtro() !== 'TODOS' ? 'Nenhum veículo encontrado com os filtros aplicados.' : 'Nenhum veículo cadastrado.' }}
+              </td>
+            </tr>
           }
         </tbody>
       </table>
@@ -298,7 +342,7 @@ interface AnoOpcaoUnificada {
             <div><label class="label" for="modelo">Modelo</label><input id="modelo" class="input" name="modelo" [(ngModel)]="f.modelo" required /></div>
             <div><label class="label" for="versao">Versão / Motorização</label><input id="versao" class="input" name="versao" [(ngModel)]="f.versao" placeholder="Ex.: 2.8 Turbo Diesel ou 45 kWh" /></div>
             <div>
-              <label class="label" for="prop">Propulsão</label>
+              <label class="label" for="prop">Tipo de combustível</label>
               <select id="prop" class="input" name="prop" [(ngModel)]="f.propulsao">
                 @for (p of propulsoes; track p.id) { <option [value]="p.id">{{ p.rotulo }}</option> }
               </select>
@@ -384,6 +428,38 @@ export class Veiculos {
   alvoRemocao = signal<Veiculo | null>(null);
   removendo = signal(false);
 
+  busca = signal('');
+  filtro = signal<'TODOS' | 'ELETRICO' | 'COMBUSTAO' | 'VAN' | 'MOTO'>('TODOS');
+  readonly filtrosLista: { id: 'TODOS' | 'ELETRICO' | 'COMBUSTAO' | 'VAN' | 'MOTO'; rotulo: string }[] = [
+    { id: 'TODOS', rotulo: 'Todos' },
+    { id: 'ELETRICO', rotulo: 'Elétrico' },
+    { id: 'COMBUSTAO', rotulo: 'Combustão' },
+    { id: 'VAN', rotulo: 'Vans' },
+    { id: 'MOTO', rotulo: 'Motos' },
+  ];
+
+  totalEletricos = computed(() => this.itens().filter((v) => v.propulsao === 'ELETRICO').length);
+  pctEletricos = computed(() => (this.itens().length ? Math.round((this.totalEletricos() / this.itens().length) * 100) : 0));
+  autonomiaMedia = computed(() => {
+    const arr = this.itens();
+    return arr.length ? Math.round(arr.reduce((s, v) => s + (v.autonomiaKm || 0), 0) / arr.length) : 0;
+  });
+  capacidadeTotalKg = computed(() => this.itens().reduce((s, v) => s + (v.capacidadeCargaKg ?? 600), 0));
+  assentosTotal = computed(() => this.itens().reduce((s, v) => s + (v.capacidadePessoas ?? 2), 0));
+
+  itensFiltrados = computed(() => {
+    const q = this.busca().trim().toLowerCase();
+    const flt = this.filtro();
+    return this.itens().filter((v) => {
+      if (flt === 'ELETRICO' && v.propulsao !== 'ELETRICO') return false;
+      if (flt === 'COMBUSTAO' && v.propulsao === 'ELETRICO') return false;
+      if (flt === 'VAN' && v.tipoVeiculo !== 'VAN') return false;
+      if (flt === 'MOTO' && v.tipoVeiculo !== 'MOTO') return false;
+      if (!q) return true;
+      return `${v.marca} ${v.modelo} ${v.placa} ${v.versao ?? ''}`.toLowerCase().includes(q);
+    });
+  });
+
   // Busca unificada (PBEV + FIPE de forma transparente ao usuário)
   buscaCatalogo = signal('');
   filtroPropulsaoCat = signal('');
@@ -442,6 +518,15 @@ export class Veiculos {
       case 'HIBRIDO': return 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-300';
       case 'DIESEL': return 'bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300';
       default: return 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300';
+    }
+  }
+
+  corPontoPropulsao(p?: Propulsao) {
+    switch (p) {
+      case 'ELETRICO': return 'bg-emerald-500';
+      case 'HIBRIDO': return 'bg-cyan-500';
+      case 'DIESEL': return 'bg-amber-500';
+      default: return 'bg-blue-500';
     }
   }
 

@@ -37,31 +37,37 @@ function periodoAtualIso() {
   selector: 'app-colaboradores',
   imports: [FormsModule, DecimalPipe, Alerta, Modal, ConfirmModal, PasswordInput, DatePickerPtBr],
   template: `
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">Recursos Humanos & Força de Trabalho</h2>
-        <p class="text-xs text-gray-400">Gerencie qualificações, CNH, ausências e o banco de horas com semáforo de ocupação.</p>
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Colaboradores & Jornada</h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Gerencie qualificações, CNH, ausências e o banco de horas com semáforo de ocupação.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         @if (aba() === 'jornada' && auth.temPermissao('colaboradores:gerenciar')) {
-          <button class="btn-primary" type="button" (click)="abrirApontamento()">+ Apontar Horas</button>
+          <button class="btn-primary" type="button" (click)="abrirApontamento()">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Apontar Horas
+          </button>
         }
         @if (aba() === 'equipe' && auth.temPermissao('colaboradores:gerenciar')) {
-          <button class="btn-primary" type="button" (click)="abrir()">+ Novo Colaborador</button>
+          <button class="btn-primary" type="button" (click)="abrir()">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Novo Colaborador
+          </button>
         }
       </div>
     </div>
 
     <!-- Sub-abas -->
-    <div class="mb-6 inline-flex rounded-2xl border border-gray-100 bg-white p-1 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+    <div class="mb-5 inline-flex rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
       <button type="button" (click)="trocarAba('equipe')"
-              class="rounded-xl px-4 py-2 text-xs font-bold transition-colors"
-              [class]="aba() === 'equipe' ? 'bg-emerald-500 text-white shadow-sm' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white'">
+              class="rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              [class]="aba() === 'equipe' ? 'bg-slate-900 text-white dark:bg-emerald-600' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'">
         Equipe & Qualificações ({{ itens().length }})
       </button>
       <button type="button" (click)="trocarAba('jornada')"
-              class="rounded-xl px-4 py-2 text-xs font-bold transition-colors"
-              [class]="aba() === 'jornada' ? 'bg-emerald-500 text-white shadow-sm' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white'">
+              class="rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              [class]="aba() === 'jornada' ? 'bg-slate-900 text-white dark:bg-emerald-600' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'">
         Banco de Horas & Ocupação
       </button>
     </div>
@@ -70,56 +76,111 @@ function periodoAtualIso() {
 
     <!-- ABA 1: EQUIPE & QUALIFICAÇÕES -->
     @if (aba() === 'equipe') {
-      <div class="mt-2 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-        @for (c of itens(); track c.id) {
-          <div class="card flex flex-col justify-between rounded-[28px] p-6">
+      <!-- Faixa compacta de 4 micro-KPIs -->
+      <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total na equipe</p>
+          <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ itens().length }}</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Colaboradores ativos</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Com acesso (login)</p>
+          <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400">{{ totalComLogin() }}</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Contas vinculadas</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Motoristas (CNH)</p>
+          <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ totalMotoristas() }}</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Habilitados em rota</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Carga semanal média</p>
+          <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ cargaSemanalMedia() }}h</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Jornada padrão da equipe</p>
+        </div>
+      </div>
+
+      <!-- Barra de busca e filtros -->
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="relative w-full max-w-xs">
+          <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text"
+                 class="input py-2! pl-9! text-xs!"
+                 [ngModel]="buscaEquipe()"
+                 (ngModelChange)="buscaEquipe.set($event)"
+                 placeholder="Buscar nome, função ou habilidade…" />
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          @for (op of filtrosEquipe; track op.id) {
+            <button type="button" (click)="filtroEquipe.set(op.id)"
+                    class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
+                    [class]="filtroEquipe() === op.id
+                      ? 'border-slate-900 bg-slate-900 text-white dark:border-emerald-500 dark:bg-emerald-600'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'">
+              {{ op.rotulo }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        @for (c of equipeFiltrada(); track c.id) {
+          <div class="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-slate-700">
             <div>
-              <div class="mb-4 flex items-start justify-between">
-                <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-xl font-black text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">{{ (c.nome || '?').charAt(0) }}</div>
-                <div class="flex items-center gap-1.5">
-                  <span class="rounded-full px-2.5 py-1 text-[10px] font-bold"
-                        [class]="c.temLogin ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'">
-                    {{ c.temLogin ? 'Com login' : 'Sem login' }}
-                  </span>
+              <div class="mb-3.5 flex items-start justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-sm font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {{ (c.nome || '?').charAt(0) }}
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="truncate text-sm font-semibold text-slate-900 dark:text-white">{{ c.nome }}</h3>
+                    <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span class="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">{{ c.funcao }}</span>
+                      @if (c.podeDirigir) {
+                        <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                          CNH {{ c.categoriaCnh || 'Ativa' }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-1">
                   @if (auth.temPermissao('colaboradores:gerenciar')) {
-                    <button class="p-1.5 text-gray-300 transition-colors hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + c.nome" (click)="editar(c)">
+                    <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" type="button" [attr.aria-label]="'Editar ' + c.nome" (click)="editar(c)">
                       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                     </button>
-                    <button class="p-1.5 text-gray-300 transition-colors hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + c.nome" (click)="pedirRemocao(c)">
+                    <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400" type="button" [attr.aria-label]="'Remover ' + c.nome" (click)="pedirRemocao(c)">
                       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
                     </button>
                   }
                 </div>
               </div>
 
-              <h3 class="text-lg font-black leading-tight text-gray-800 dark:text-white">{{ c.nome }}</h3>
-              <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                <span class="text-[10px] font-black uppercase tracking-widest text-emerald-500">{{ c.funcao }}</span>
-                @if (c.podeDirigir) {
-                  <span class="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-                    CNH {{ c.categoriaCnh || 'Ativa' }}
-                  </span>
-                }
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <span class="h-1.5 w-1.5 rounded-full" [class]="c.temLogin ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'"></span>
+                  {{ c.temLogin ? 'Com login' : 'Sem login' }}
+                </span>
+                @if (c.email) { <span class="truncate text-[11px] text-slate-400">{{ c.email }}</span> }
               </div>
-              @if (c.email) { <p class="mt-0.5 text-[11px] text-gray-400">{{ c.email }}</p> }
 
               @if (c.habilidades?.length) {
                 <div class="mt-3 flex flex-wrap gap-1.5">
                   @for (hb of c.habilidades; track hb) {
-                    <span class="rounded-lg bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{{ hb }}</span>
+                    <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ hb }}</span>
                   }
                 </div>
               }
             </div>
 
-            <div class="mt-5 space-y-2 border-t border-gray-50 pt-4 dark:border-gray-800">
-              <div class="flex justify-between text-xs"><span class="text-gray-400">Jornada</span><span class="font-bold dark:text-gray-300">{{ hora(c.horaInicioExpediente) }} - {{ hora(c.horaFimExpediente) }} ({{ c.cargaSemanalHoras }}h/sem)</span></div>
-              <div class="flex justify-between text-xs"><span class="text-gray-400">Custo / Meta</span><span class="font-bold dark:text-gray-300">R$ {{ (c.custoHora ?? 0) | number: '1.2-2' }}/h · alvo {{ c.metaUtilizacaoPct ?? 80 }}%</span></div>
-              <div class="flex items-center justify-between pt-1">
-                <span class="text-[11px] text-gray-400">Ausências registradas: <strong class="text-gray-700 dark:text-gray-200">{{ c.ausencias?.length ?? 0 }}</strong></span>
+            <div class="mt-4 space-y-1.5 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+              <div class="flex justify-between text-xs tabular-nums"><span class="text-slate-400">Jornada</span><span class="font-semibold text-slate-700 dark:text-slate-200">{{ hora(c.horaInicioExpediente) }}–{{ hora(c.horaFimExpediente) }} ({{ c.cargaSemanalHoras }}h/sem)</span></div>
+              <div class="flex justify-between text-xs tabular-nums"><span class="text-slate-400">Custo / Meta</span><span class="font-semibold text-slate-700 dark:text-slate-200">R$ {{ (c.custoHora ?? 0) | number: '1.2-2' }}/h · alvo {{ c.metaUtilizacaoPct ?? 80 }}%</span></div>
+              <div class="flex items-center justify-between pt-1.5">
+                <span class="text-[11px] text-slate-400">Ausências: <strong class="tabular-nums text-slate-700 dark:text-slate-200">{{ c.ausencias?.length ?? 0 }}</strong></span>
                 @if (auth.temPermissao('colaboradores:gerenciar')) {
                   <button type="button" (click)="abrirAusencias(c)"
-                          class="rounded-xl border border-gray-200 px-2.5 py-1 text-[11px] font-bold text-gray-600 transition-colors hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:text-gray-300">
+                          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                     Gerenciar ausências
                   </button>
                 }
@@ -127,21 +188,27 @@ function periodoAtualIso() {
             </div>
           </div>
         } @empty {
-          <p class="text-sm text-gray-400">Nenhum colaborador cadastrado.</p>
+          <div class="col-span-full rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-400 dark:border-slate-800 dark:bg-slate-900/90">
+            {{ buscaEquipe() || filtroEquipe() !== 'TODOS' ? 'Nenhum colaborador encontrado com os filtros aplicados.' : 'Nenhum colaborador cadastrado.' }}
+          </div>
         }
       </div>
     }
 
     <!-- ABA 2: BANCO DE HORAS & OCUPAÇÃO -->
     @if (aba() === 'jornada') {
-      <div class="space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/90">
           <div class="flex items-center gap-2">
             <button type="button" (click)="navegarPeriodo(-1)" aria-label="Mês anterior"
-                    class="rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">‹</button>
-            <span class="min-w-[150px] text-center text-sm font-black text-gray-800 dark:text-white">{{ rotuloPeriodo() }}</span>
+                    class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <span class="min-w-[150px] text-center text-sm font-bold text-slate-900 dark:text-white">{{ rotuloPeriodo() }}</span>
             <button type="button" (click)="navegarPeriodo(1)" aria-label="Próximo mês"
-                    class="rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">›</button>
+                    class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
           </div>
           @if (resumoJornada(); as rj) {
             <span class="text-xs text-gray-400">{{ rj.diasUteisMes }} dias úteis no mês · Semáforo: <strong class="text-emerald-600">50–85% Saudável</strong> · <strong class="text-amber-500">85–100% Atenção</strong></span>
@@ -561,6 +628,35 @@ export class Colaboradores {
   };
 
   f: any = { habilidades: [] };
+
+  buscaEquipe = signal('');
+  filtroEquipe = signal<'TODOS' | 'LOGIN' | 'SEM_LOGIN' | 'CNH'>('TODOS');
+  readonly filtrosEquipe: { id: 'TODOS' | 'LOGIN' | 'SEM_LOGIN' | 'CNH'; rotulo: string }[] = [
+    { id: 'TODOS', rotulo: 'Todos' },
+    { id: 'LOGIN', rotulo: 'Com login' },
+    { id: 'SEM_LOGIN', rotulo: 'Sem login' },
+    { id: 'CNH', rotulo: 'Motoristas (CNH)' },
+  ];
+
+  totalComLogin = computed(() => this.itens().filter((c) => c.temLogin).length);
+  totalMotoristas = computed(() => this.itens().filter((c) => c.podeDirigir).length);
+  cargaSemanalMedia = computed(() => {
+    const arr = this.itens();
+    return arr.length ? Math.round(arr.reduce((s, c) => s + (c.cargaSemanalHoras || 0), 0) / arr.length) : 0;
+  });
+
+  equipeFiltrada = computed(() => {
+    const q = this.buscaEquipe().trim().toLowerCase();
+    const flt = this.filtroEquipe();
+    return this.itens().filter((c) => {
+      if (flt === 'LOGIN' && !c.temLogin) return false;
+      if (flt === 'SEM_LOGIN' && c.temLogin) return false;
+      if (flt === 'CNH' && !c.podeDirigir) return false;
+      if (!q) return true;
+      const hbs = (c.habilidades ?? []).join(' ');
+      return `${c.nome} ${c.funcao} ${c.email ?? ''} ${hbs}`.toLowerCase().includes(q);
+    });
+  });
 
   rotuloPeriodo = computed(() => {
     const [ano, mes] = this.periodo().split('-').map(Number);
