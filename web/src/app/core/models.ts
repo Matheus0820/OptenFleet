@@ -349,11 +349,18 @@ export interface Parada {
   chegada: string;
   saida: string;
   urlMaps: string;
+  duracaoPrevistaMin?: number | null;
+  previsaoTerminoEm?: string | null;
   statusExecucao?: StatusParadaCampo;
   checkinEm?: string | null;
   checkoutEm?: string | null;
   observacaoCampo?: string;
   motivoNaoAtendimento?: string;
+  avaliacaoCliente?: {
+    nota: number | null;
+    comentario?: string;
+    avaliadoEm?: string | null;
+  };
 }
 
 export interface MembroEquipeRota {
@@ -390,6 +397,12 @@ export interface DiaRota {
   statusExecucao?: StatusDiaCampo;
   iniciadaEm?: string | null;
   finalizadaEm?: string | null;
+  ultimaPosicao?: {
+    lat: number | null;
+    lng: number | null;
+    precisaoM?: number | null;
+    atualizadaEm?: string | null;
+  };
   mapsUrl: string;
   paradas: Parada[];
 }

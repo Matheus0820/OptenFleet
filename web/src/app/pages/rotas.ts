@@ -226,13 +226,19 @@ interface ExportLinksDia {
                 Motor: {{ rotuloFonte(r.fonteMatriz) }}
               </span>
             }
+            @if (temDiaEmAndamento()) {
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></span>
+                Ao vivo (atualiza a cada 10s)
+              </span>
+            }
           </div>
           <div class="flex items-center gap-3">
             <button type="button" (click)="ver(r.id)"
                     class="rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:text-gray-300">
-              Atualizar status de campo
+              Atualizar agora
             </button>
-            <button class="text-xs font-bold text-gray-400 hover:text-gray-600" type="button" (click)="detalhe.set(null)">
+            <button class="text-xs font-bold text-gray-400 hover:text-gray-600" type="button" (click)="fecharDetalhe()">
               Fechar
               <svg class="ml-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
             </button>
@@ -330,6 +336,19 @@ interface ExportLinksDia {
                       {{ d.modelo }} · {{ d.placa }} · {{ d.distanciaKm | number: '1.0-1' }} km · {{ d.co2Kg | number: '1.0-2' }} kg CO₂ ·
                       <strong class="text-gray-700 dark:text-gray-200">R$ {{ (d.custoTotalReais ?? 0) | number: '1.2-2' }}</strong>
                     </p>
+                    @if (d.statusExecucao && d.statusExecucao !== 'PLANEJADA') {
+                      <div class="mt-2 flex items-center gap-2">
+                        <div class="h-1.5 w-32 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                          <div class="h-full rounded-full bg-emerald-500 transition-all" [style.width.%]="progressoDiaPct(d)"></div>
+                        </div>
+                        <span class="text-[10px] font-bold text-gray-500 dark:text-gray-400">
+                          {{ concluidasDia(d) }}/{{ d.paradas.length }} paradas
+                          @if (d.ultimaPosicao?.atualizadaEm) {
+                            · GPS {{ d.ultimaPosicao!.atualizadaEm | date: 'HH:mm:ss' }}
+                          }
+                        </span>
+                      </div>
+                    }
                   </div>
                 </div>
 
@@ -412,7 +431,24 @@ interface ExportLinksDia {
                       @if (p.statusExecucao && p.statusExecucao !== 'PENDENTE') {
                         <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
                               [class]="p.statusExecucao === 'CONCLUIDA' ? 'bg-emerald-50 text-emerald-700' : (p.statusExecucao === 'NAO_ATENDIDA' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-700')">
-                          {{ p.statusExecucao === 'CONCLUIDA' ? 'Concluída' : (p.statusExecucao === 'NAO_ATENDIDA' ? 'Não atendida' : 'Em campo') }}
+                          {{ p.statusExecucao === 'CONCLUIDA' ? 'Concluída' : (p.statusExecucao === 'NAO_ATENDIDA' ? 'Não atendida' : 'Em atendimento') }}
+                        </span>
+                      }
+                      @if (p.checkinEm && p.statusExecucao === 'EM_ATENDIMENTO') {
+                        <span class="text-[10px] font-semibold text-blue-600 dark:text-blue-300">
+                          Chegou {{ p.checkinEm | date: 'HH:mm' }}
+                          @if (p.previsaoTerminoEm) { · prev. {{ p.previsaoTerminoEm | date: 'HH:mm' }} }
+                        </span>
+                      }
+                      @if (p.checkoutEm && p.statusExecucao === 'CONCLUIDA') {
+                        <span class="text-[10px] font-semibold text-gray-400">
+                          Fim {{ p.checkoutEm | date: 'HH:mm' }}
+                        </span>
+                      }
+                      @if (p.avaliacaoCliente?.nota) {
+                        <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                              [title]="p.avaliacaoCliente?.comentario || 'Avaliação do cliente'">
+                          ★ {{ p.avaliacaoCliente!.nota }}/5
                         </span>
                       }
                       @if (auth.temPermissao('rotas:gerar')) {
@@ -690,6 +726,7 @@ export class Rotas implements OnDestroy {
   jobAtivo = signal<JobAtivo | null>(null);
   private abortSse: AbortController | null = null;
   private timerPoll: ReturnType<typeof setInterval> | null = null;
+  private timerAoVivo: ReturnType<typeof setInterval> | null = null;
 
   // Realocação instantânea
   realocacaoAberto = signal(false);
@@ -735,10 +772,58 @@ export class Rotas implements OnDestroy {
     });
   });
 
+  temDiaEmAndamento = computed(() =>
+    (this.detalhe()?.dias ?? []).some((d) => d.statusExecucao === 'EM_ANDAMENTO'),
+  );
+
   constructor() { this.carregar(); }
 
   ngOnDestroy() {
     this.encerrarMonitorJob();
+    this.pararMonitorAoVivo();
+  }
+
+  concluidasDia(d: DiaRota) {
+    return (d.paradas ?? []).filter((p) => p.statusExecucao === 'CONCLUIDA' || p.statusExecucao === 'NAO_ATENDIDA').length;
+  }
+
+  progressoDiaPct(d: DiaRota) {
+    const total = d.paradas?.length || 1;
+    return Math.round((this.concluidasDia(d) / total) * 100);
+  }
+
+  fecharDetalhe() {
+    this.pararMonitorAoVivo();
+    this.detalhe.set(null);
+  }
+
+  private pararMonitorAoVivo() {
+    if (this.timerAoVivo) {
+      clearInterval(this.timerAoVivo);
+      this.timerAoVivo = null;
+    }
+  }
+
+  private sincronizarMonitorAoVivo(r: Rota) {
+    const ativo = (r.dias ?? []).some((d) => d.statusExecucao === 'EM_ANDAMENTO');
+    if (!ativo) {
+      this.pararMonitorAoVivo();
+      return;
+    }
+    if (this.timerAoVivo) return;
+    this.timerAoVivo = setInterval(() => {
+      const atual = this.detalhe();
+      if (!atual?.id) { this.pararMonitorAoVivo(); return; }
+      this.api.get<Rota>(`rotas/${atual.id}`).subscribe({
+        next: (novo) => {
+          this.detalhe.set(novo);
+          if (!(novo.dias ?? []).some((d) => d.statusExecucao === 'EM_ANDAMENTO')) {
+            this.pararMonitorAoVivo();
+          }
+        },
+        error: () => {},
+      });
+    }, 10_000);
   }
 
   formatarDataBr(iso: string) { const [y, m, d] = (iso || '').split('-'); return y && m && d ? `${d}/${m}/${y}` : iso; }
@@ -785,8 +870,12 @@ export class Rotas implements OnDestroy {
 
   ver(id: string) {
     this.erro.set('');
+    this.pararMonitorAoVivo();
     this.api.get<Rota>(`rotas/${id}`).subscribe({
-      next: (r) => this.detalhe.set(r),
+      next: (r) => {
+        this.detalhe.set(r);
+        this.sincronizarMonitorAoVivo(r);
+      },
       error: (e) => this.erro.set(mensagemErro(e)),
     });
   }

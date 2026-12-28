@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { Auth } from '../core/auth';
 import { AnaliseImprevistosResposta, DiaRota, ImprevistoVia, Rota } from '../core/models';
+import { svgVeiculoTopDown } from './veiculo-3d';
 
 type EstiloMapa = 'esmeralda' | 'midnight' | 'ruas';
 
@@ -308,10 +309,15 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['rota']) {
-      this.diaFiltro.set(null);
-      this.placaFiltro.set('');
-      this.fonteAtiva.set(null);
-      if (this.map) this.renderizar();
+      const prev = changes['rota'].previousValue as Rota | undefined;
+      const curr = changes['rota'].currentValue as Rota | undefined;
+      const mesmaRota = Boolean(prev?.id && curr?.id && prev.id === curr.id);
+      if (!mesmaRota) {
+        this.diaFiltro.set(null);
+        this.placaFiltro.set('');
+        this.fonteAtiva.set(null);
+      }
+      if (this.map) this.renderizar(!mesmaRota);
     }
   }
 
@@ -404,7 +410,7 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
     });
   }
 
-  private renderizar() {
+  private renderizar(ajustarBounds = true) {
     if (!this.map) return;
     this.camada.clearLayers();
     const bounds: [number, number][] = [];
@@ -445,7 +451,7 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
               <div style="font-size:10px;font-weight:900;color:${corPino};text-transform:uppercase;letter-spacing:.05em">Dia ${d.dia} · Parada #${pIdx + 1} · ${escaparHtml(p.tipoServico)}</div>
               <div style="font-size:13px;font-weight:800;color:#0f172a;margin:2px 0">${escaparHtml(p.nome)}</div>
               <div style="font-size:11px;color:#475569">Previsto: <b>${escaparHtml(p.chegada)}–${escaparHtml(p.saida)}</b> · ${escaparHtml(d.modelo)} (${escaparHtml(d.placa)})</div>
-              <div style="font-size:11px;color:#64748b;margin-top:2px">Status: <b>${statusRotulo}</b></div>
+              <div style="font-size:11px;color:#64748b;margin-top:2px">Status: <b>${statusRotulo}</b>${p.avaliacaoCliente?.nota ? ` · <span style="color:#d97706">★ ${p.avaliacaoCliente.nota}/5</span>` : ''}</div>
               <div style="display:flex;gap:10px;margin-top:8px;padding-top:6px;border-top:1px solid #f1f5f9">
                 <a href="${gmaps}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:#2563eb;text-decoration:none">Google Maps</a>
                 <a href="${waze}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:#059669;text-decoration:none">Waze</a>
@@ -457,6 +463,45 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
       });
 
       this.desenharPolilinha(r.id, diaIdx, d, cor);
+
+      // Posição GPS ao vivo da equipe em campo (ícone 3D top-down + radar pulsante)
+      if (d.statusExecucao === 'EM_ANDAMENTO' && d.ultimaPosicao?.lat != null && d.ultimaPosicao?.lng != null) {
+        const eqPt: [number, number] = [Number(d.ultimaPosicao.lat), Number(d.ultimaPosicao.lng)];
+        bounds.push(eqPt);
+        const prox = (d.paradas ?? []).find((p) => (p.statusExecucao ?? 'PENDENTE') === 'PENDENTE' || p.statusExecucao === 'EM_ATENDIMENTO');
+        const rot = prox && prox.latitude !== undefined && prox.longitude !== undefined
+          ? anguloDirecaoGraus(eqPt, [prox.latitude, prox.longitude])
+          : 0;
+        const equipeNomes = (d.equipe ?? []).map((m) => m.nome).join(', ') || 'Equipe em campo';
+        const atualizadoHora = d.ultimaPosicao.atualizadaEm
+          ? new Date(d.ultimaPosicao.atualizadaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          : 'agora';
+
+        const iconeVeiculo = L.divIcon({
+          className: '',
+          iconSize: [56, 56],
+          iconAnchor: [28, 28],
+          html: `<div style="position:relative;width:56px;height:56px;display:flex;align-items:center;justify-content:center">
+            <div class="opten-pulse-ring" style="position:absolute;inset:8px;border-radius:9999px;background:${cor};opacity:.35"></div>
+            <div style="position:relative;width:56px;height:56px;display:flex;align-items:center;justify-content:center;transform:rotate(${rot.toFixed(1)}deg);transition:transform .35s linear">
+              ${svgVeiculoTopDown(d.tipoVeiculo, cor, '#047857')}
+            </div>
+          </div>`,
+        });
+
+        L.marker(eqPt, { icon: iconeVeiculo, zIndexOffset: 950 })
+          .bindTooltip(`${d.modelo} · ${d.placa} (Ao vivo)`, { direction: 'top', offset: [0, -24] })
+          .bindPopup(
+            `<div style="font-family:Inter,system-ui,sans-serif;min-width:210px;line-height:1.45;border-left:3px solid ${cor};padding-left:10px">
+              <div style="font-size:10px;font-weight:900;color:${cor};text-transform:uppercase;letter-spacing:.05em">● Ao vivo em campo · Dia ${d.dia}</div>
+              <div style="font-size:13px;font-weight:800;color:#0f172a;margin:2px 0">${escaparHtml(d.modelo)} (${escaparHtml(d.placa)})</div>
+              <div style="font-size:11px;color:#475569">Equipe: <b>${escaparHtml(equipeNomes)}</b></div>
+              ${prox ? `<div style="font-size:11px;color:#059669;margin-top:2px">Alvo atual: <b>${escaparHtml(prox.nome)}</b></div>` : ''}
+              <div style="font-size:10px;color:#94a3b8;margin-top:4px">GPS atualizado às ${atualizadoHora}</div>
+            </div>`,
+          )
+          .addTo(this.camada);
+      }
     }
 
     if (selecionados.length) {
@@ -464,10 +509,12 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
     }
 
     this.ultimosBounds = bounds;
-    if (bounds.length >= 2) {
-      this.map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
-    } else if (bounds.length === 1) {
-      this.map.setView(bounds[0], 14);
+    if (ajustarBounds) {
+      if (bounds.length >= 2) {
+        this.map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
+      } else if (bounds.length === 1) {
+        this.map.setView(bounds[0], 14);
+      }
     }
     setTimeout(() => this.map?.invalidateSize(), 120);
   }
