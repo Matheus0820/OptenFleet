@@ -488,12 +488,17 @@ class AdminController {
 
     static async faturamentoPdf(req, res, next) {
         try {
-            const { pdfBuffer, nomeArquivo, relatorio } = await AdminFaturamentoService.gerarPdf(req.query.mes, req.usuario?.nome);
+            const baseUrl = `${req.protocol}://${req.get('host')}`;
+            const { pdfBuffer, nomeArquivo, relatorio, codigo } = await AdminFaturamentoService.gerarPdf(
+                req.query.mes,
+                req.usuario,
+                baseUrl,
+            );
             await registrarAudit({
                 req,
                 acao: 'ADMIN_EXPORTAR_FATURAMENTO_PDF',
                 recurso: 'Faturamento',
-                detalhes: { mes: relatorio.mes, faturamentoMesReais: relatorio.kpis.faturamentoMesReais },
+                detalhes: { mes: relatorio.mes, faturamentoMesReais: relatorio.kpis.faturamentoMesReais, codigo },
             });
             res.setHeader('Content-Type', 'application/pdf');
             res.setHeader('Content-Disposition', `attachment; filename="${nomeArquivo}"`);
