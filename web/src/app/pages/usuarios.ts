@@ -96,6 +96,9 @@ const agrupar = (lista: PermItem[]) => {
               <td class="px-6 py-4 text-center">
                 @if (auth.temPermissao('usuarios:gerenciar')) {
                   <div class="inline-flex items-center gap-1">
+                    <button class="p-2 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Enviar link de senha para ' + u.nome" title="Enviar link de definição de senha por e-mail" (click)="reenviarLinkSenha(u)">
+                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                    </button>
                     <button class="p-2 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + u.nome" (click)="editar(u)">
                       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                     </button>
@@ -273,10 +276,24 @@ const agrupar = (lista: PermItem[]) => {
               </select>
             </div>
             <div>
-              <label class="label" for="us">{{ editandoId() ? 'Nova senha (opcional)' : 'Senha inicial' }}</label>
-              <app-password-input inputId="us" name="us" [(valor)]="f.senha" [required]="!editandoId()" [minlength]="6" autocomplete="new-password" />
+              @if (!editandoId() && f.enviarLinkSenha) {
+                <label class="label">Definição de senha</label>
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+                  Um link seguro (válido por 48h) será enviado por e-mail para o usuário criar sua senha.
+                </div>
+              } @else {
+                <label class="label" for="us">{{ editandoId() ? 'Nova senha (opcional)' : 'Senha inicial' }}</label>
+                <app-password-input inputId="us" name="us" [(valor)]="f.senha" [required]="!editandoId() && !f.enviarLinkSenha" [minlength]="6" autocomplete="new-password" />
+              }
             </div>
           </div>
+
+          @if (!editandoId()) {
+            <label class="flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-300">
+              <input type="checkbox" name="uelink" [(ngModel)]="f.enviarLinkSenha" class="accent-emerald-600" />
+              Enviar link de definição de senha por e-mail (recomendado — evita senha provisória)
+            </label>
+          }
 
           @if (editandoId()) {
             <label class="flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-300">
@@ -561,7 +578,7 @@ export class Usuarios {
   gruposDisponiveis = computed(() => agrupar(this.disponiveisFiltradas()));
   gruposSelecionadas = computed(() => agrupar(this.selecionadasFiltradas()));
 
-  f: any = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', ativo: true, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
+  f: any = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', enviarLinkSenha: true, ativo: true, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
   fc = { nome: '', email: '', perfil: 'TECNICO_CAMPO' };
 
   constructor() {
@@ -588,7 +605,7 @@ export class Usuarios {
     this.buscaPerm.set('');
     this.limparEstadoAutocompleteColab();
     this.modoCampo.set('criar'); // Perfil inicial é Técnico de Campo -> sugere já cadastrar em campo!
-    this.f = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', ativo: true, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
+    this.f = { nome: '', email: '', perfil: 'TECNICO_CAMPO', senha: '', enviarLinkSenha: true, ativo: true, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
     this.permissoesSel.set([...(this.mapaPerfis()['TECNICO_CAMPO'] ?? [])]);
     this.erroModal.set(''); this.aberto.set(true);
   }
@@ -599,7 +616,7 @@ export class Usuarios {
     this.buscaPerm.set('');
     this.limparEstadoAutocompleteColab();
     this.modoCampo.set('nenhum');
-    this.f = { nome: u.nome, email: u.email, perfil: u.perfil, senha: '', ativo: u.ativo !== false, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
+    this.f = { nome: u.nome, email: u.email, perfil: u.perfil, senha: '', enviarLinkSenha: false, ativo: u.ativo !== false, colaboradorId: '', funcaoCampo: 'Técnico', horaInicioCampo: 8 };
     this.permissoesSel.set([...(u.permissoes ?? [])]);
     this.erroModal.set(''); this.aberto.set(true);
   }
@@ -712,7 +729,11 @@ export class Usuarios {
     this.salvando.set(true); this.erroModal.set('');
     const id = this.editandoId();
     const corpo: any = { nome: this.f.nome, email: this.f.email, perfil: this.f.perfil, permissoes: this.permissoesSel() };
-    if (this.f.senha) corpo.senha = this.f.senha;
+    if (!id && this.f.enviarLinkSenha) {
+      corpo.enviarLinkSenha = true;
+    } else if (this.f.senha) {
+      corpo.senha = this.f.senha;
+    }
     if (id) corpo.ativo = this.f.ativo;
 
     if (!this.editandoColaboradorExistente()) {
@@ -723,10 +744,28 @@ export class Usuarios {
       }
     }
 
-    const req = id ? this.api.update('usuarios', id, corpo) : this.api.create('usuarios', corpo);
+    const req = id ? this.api.update('usuarios', id, corpo) : this.api.create<any>('usuarios', corpo);
     req.subscribe({
-      next: () => { this.aberto.set(false); this.salvando.set(false); this.carregar(); },
+      next: (r) => {
+        this.aberto.set(false);
+        this.salvando.set(false);
+        if (!id && this.f.enviarLinkSenha) {
+          this.aviso.set(r?.emailStatus === 'SIMULADO'
+            ? 'Usuário criado! Link de definição de senha gerado em modo simulado.'
+            : 'Usuário criado e link de definição de senha enviado por e-mail!');
+        }
+        this.carregar();
+      },
       error: (e) => { this.erroModal.set(mensagemErro(e)); this.salvando.set(false); },
+    });
+  }
+
+  reenviarLinkSenha(u: Usuario) {
+    this.erro.set('');
+    this.aviso.set('');
+    this.api.create<{ message: string }>(`usuarios/${u.id}/reenviar-link-senha`, {}).subscribe({
+      next: (r) => this.aviso.set(r.message),
+      error: (e) => this.erro.set(mensagemErro(e)),
     });
   }
 

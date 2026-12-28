@@ -44,7 +44,13 @@ type DocLegal = { versao: string; conteudo: string };
 
         @if (modo() === 'login') {
           <div><label class="label" for="email">E-mail</label><input id="email" class="input" type="email" name="email" [(ngModel)]="email" required autocomplete="username" /></div>
-          <div><label class="label" for="senha">Senha</label><app-password-input inputId="senha" name="senha" [(valor)]="senha" [required]="true" [minlength]="6" autocomplete="current-password" /></div>
+          <div>
+            <div class="flex items-center justify-between">
+              <label class="label" for="senha">Senha</label>
+              <a routerLink="/esqueci-senha" class="mb-1 text-[11px] font-bold text-emerald-600 hover:underline dark:text-emerald-400">Esqueci minha senha</a>
+            </div>
+            <app-password-input inputId="senha" name="senha" [(valor)]="senha" [required]="true" [minlength]="6" autocomplete="current-password" />
+          </div>
         }
 
         @if (modo() === 'onboarding') {

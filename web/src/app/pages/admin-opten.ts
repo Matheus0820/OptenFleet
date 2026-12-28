@@ -306,6 +306,104 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
 
         <button class="btn-primary" type="submit" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : 'Salvar configurações globais' }}</button>
       </form>
+
+      <!-- PAINEL SMTP / E-MAIL TRANSACIONAL (FASE 7) -->
+      <div class="mt-6 space-y-5">
+        <div class="card p-6 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-gray-800 dark:text-white">Servidor de E-mail (SMTP — Definição/Redefinição de Senha & Avisos)</h3>
+              <p class="mt-0.5 text-xs text-gray-400">Credenciais protegidas exclusivamente no arquivo <code class="font-mono">.env</code> do servidor (suporta Gmail com Senha de App).</p>
+            </div>
+            @if (emailStatus(); as es) {
+              <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+                    [class]="es.configurado
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'">
+                <span class="h-2 w-2 rounded-full" [class]="es.configurado ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+                {{ es.configurado ? 'SMTP Ativo (' + es.provedor + ')' : 'Modo Simulado (sem SMTP no .env)' }}
+              </span>
+            }
+          </div>
+
+          @if (emailStatus(); as es) {
+            <div class="grid grid-cols-1 gap-3 rounded-2xl border border-gray-100 bg-gray-50/70 p-4 text-xs sm:grid-cols-3 dark:border-gray-800 dark:bg-gray-800/40">
+              <div>
+                <p class="label">Host / Porta</p>
+                <p class="font-mono font-bold text-gray-800 dark:text-white">{{ es.host ? es.host + ':' + es.port : 'Não configurado' }}</p>
+              </div>
+              <div>
+                <p class="label">Remetente</p>
+                <p class="font-bold text-gray-800 dark:text-white">{{ es.fromName }} &lt;{{ es.fromEmail }}&gt;</p>
+              </div>
+              <div>
+                <p class="label">Responder para (Reply-To)</p>
+                <p class="font-mono text-gray-600 dark:text-gray-300">{{ es.replyTo }}</p>
+              </div>
+            </div>
+          }
+
+          <form class="flex flex-col gap-3 sm:flex-row sm:items-end" (ngSubmit)="enviarEmailTeste()">
+            <div class="flex-1">
+              <label class="label" for="emailTeste">Enviar e-mail de teste para</label>
+              <input id="emailTeste" class="input" type="email" name="emailTeste" [(ngModel)]="emailTesteDestino"
+                     placeholder="seuemail@gmail.com" required />
+            </div>
+            <button type="submit" class="btn-primary py-2.5!" [disabled]="testandoEmail()">
+              {{ testandoEmail() ? 'Enviando teste…' : 'Enviar e-mail de teste' }}
+            </button>
+          </form>
+
+          @if (emailLogs().length) {
+            <div class="border-t border-gray-100 pt-4 dark:border-gray-800">
+              <div class="mb-2.5 flex items-center justify-between">
+                <p class="label mb-0">Últimos disparos registrados ({{ emailLogs().length }})</p>
+                <button type="button" (click)="carregarEmailStatus()" class="text-[11px] font-bold text-emerald-600 hover:underline dark:text-emerald-400">Atualizar</button>
+              </div>
+              <div class="overflow-x-auto rounded-xl border border-gray-100 dark:border-gray-800">
+                <table class="w-full min-w-[640px] text-left text-xs">
+                  <thead class="bg-gray-50 text-[10px] font-black uppercase tracking-widest text-gray-400 dark:bg-gray-800">
+                    <tr>
+                      <th class="th">Data</th>
+                      <th class="th">Destinatário</th>
+                      <th class="th">Assunto</th>
+                      <th class="th">Status</th>
+                      <th class="th text-right">Detalhe</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+                    @for (lg of emailLogs(); track lg.id) {
+                      <tr>
+                        <td class="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-gray-400">{{ lg.createdAt | date: 'dd/MM HH:mm' }}</td>
+                        <td class="px-4 py-2.5 font-semibold text-gray-800 dark:text-white">{{ lg.para }}</td>
+                        <td class="px-4 py-2.5 text-gray-600 dark:text-gray-300">{{ lg.assunto }}</td>
+                        <td class="px-4 py-2.5">
+                          <span class="rounded-full px-2 py-0.5 text-[10px] font-black"
+                                [class]="lg.status === 'ENVIADO' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                  : lg.status === 'SIMULADO' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                                  : 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300'">
+                            {{ lg.status }}
+                          </span>
+                        </td>
+                        <td class="px-4 py-2.5 text-right">
+                          @if (lg.previewLink) {
+                            <a [href]="lg.previewLink" target="_blank" rel="noopener noreferrer"
+                               class="font-bold text-emerald-600 hover:underline dark:text-emerald-400">Abrir link (Simulado)</a>
+                          } @else if (lg.erro) {
+                            <span class="text-[11px] text-red-500">{{ lg.erro }}</span>
+                          } @else {
+                            <span class="font-mono text-[10px] text-gray-400">{{ lg.provedor }}</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
     }
 
     <!-- 5. AUDITORIA COM BUSCA, FILTROS E MODAL DE DETALHES -->
@@ -757,7 +855,21 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
             <div class="border-t border-gray-100 pt-3 sm:col-span-2 dark:border-gray-800"><p class="label">Administrador inicial (opcional)</p></div>
             <div class="sm:col-span-2"><label class="label" for="ean">Nome</label><input id="ean" class="input" name="ean" [(ngModel)]="fe.adminNome" /></div>
             <div><label class="label" for="eae">E-mail</label><input id="eae" class="input" type="email" name="eae" [(ngModel)]="fe.adminEmail" /></div>
-            <div><label class="label" for="eas">Senha</label><app-password-input inputId="eas" name="eas" [(valor)]="fe.adminSenha" autocomplete="new-password" /></div>
+            <div>
+              @if (fe.adminEnviarEmail) {
+                <label class="label">Definição de senha</label>
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+                  Link de definição de senha (48h) enviado por e-mail.
+                </div>
+              } @else {
+                <label class="label" for="eas">Senha</label>
+                <app-password-input inputId="eas" name="eas" [(valor)]="fe.adminSenha" autocomplete="new-password" />
+              }
+            </div>
+            <label class="flex items-center gap-2 text-xs font-semibold text-gray-600 sm:col-span-2 dark:text-gray-300">
+              <input type="checkbox" name="eaemail" [(ngModel)]="fe.adminEnviarEmail" class="accent-emerald-600" />
+              Enviar link de definição de senha por e-mail ao administrador
+            </label>
           }
 
           <div class="space-y-3 sm:col-span-2">
@@ -851,7 +963,47 @@ export class AdminOpten implements OnDestroy {
       error: (e) => this.erro.set(mensagemErro(e)),
     });
   }
-  carregarConfiguracoes() { this.api.get<ConfiguracaoSistema>('admin/configuracoes').subscribe({ next: (r) => this.cfg.set(r), error: (e) => this.erro.set(mensagemErro(e)) }); }
+  carregarConfiguracoes() {
+    this.api.get<ConfiguracaoSistema>('admin/configuracoes').subscribe({ next: (r) => this.cfg.set(r), error: (e) => this.erro.set(mensagemErro(e)) });
+    this.carregarEmailStatus();
+  }
+
+  emailStatus = signal<{ configurado: boolean; modo: string; provedor: string; host: string | null; port: number | null; fromName: string; fromEmail: string; replyTo: string } | null>(null);
+  emailLogs = signal<{ id: string; para: string; assunto: string; template: string; status: string; provedor: string; erro?: string | null; previewLink?: string | null; createdAt: string }[]>([]);
+  emailTesteDestino = '';
+  testandoEmail = signal(false);
+
+  carregarEmailStatus() {
+    this.http.get<{ status: any; logs: any[] }>('/api/admin/email/status').subscribe({
+      next: (r) => {
+        this.emailStatus.set(r.status);
+        this.emailLogs.set(r.logs ?? []);
+        if (!this.emailTesteDestino && this.auth.usuario()?.email) {
+          this.emailTesteDestino = this.auth.usuario()!.email;
+        }
+      },
+      error: () => { /* silencioso se indisponível */ },
+    });
+  }
+
+  enviarEmailTeste() {
+    if (!this.emailTesteDestino.trim()) return;
+    this.testandoEmail.set(true);
+    this.erro.set('');
+    this.aviso.set('');
+    this.http.post<{ message: string }>('/api/admin/email/testar', { para: this.emailTesteDestino.trim() }).subscribe({
+      next: (r) => {
+        this.testandoEmail.set(false);
+        this.aviso.set(r.message);
+        this.carregarEmailStatus();
+      },
+      error: (e) => {
+        this.testandoEmail.set(false);
+        this.erro.set(mensagemErro(e));
+        this.carregarEmailStatus();
+      },
+    });
+  }
 
   temFiltroAuditAtivo() {
     const f = this.filtroAudit;
@@ -957,7 +1109,7 @@ export class AdminOpten implements OnDestroy {
 
   abrirNovaEmpresa() {
     this.editEmpId.set(null);
-    this.fe = { nomeFantasia: '', cnpj: '', plano: 'Pro', status: 'ATIVA', maxVeiculos: 20, maxUsuarios: 15, maxRotasMes: 200, adminNome: '', adminEmail: '', adminSenha: '' };
+    this.fe = { nomeFantasia: '', cnpj: '', plano: 'Pro', status: 'ATIVA', maxVeiculos: 20, maxUsuarios: 15, maxRotasMes: 200, adminNome: '', adminEmail: '', adminSenha: '', adminEnviarEmail: true };
     this.erroModal.set(''); this.modalEmp.set(true);
   }
 
@@ -979,7 +1131,12 @@ export class AdminOpten implements OnDestroy {
       plano: this.fe.plano,
       status: this.fe.status,
       limites: { maxVeiculos: Number(this.fe.maxVeiculos), maxUsuarios: Number(this.fe.maxUsuarios), maxRotasMes: Number(this.fe.maxRotasMes) },
-      ...(!id && this.fe.adminEmail ? { adminNome: this.fe.adminNome, adminEmail: this.fe.adminEmail, adminSenha: this.fe.adminSenha } : {}),
+      ...(!id && this.fe.adminEmail ? {
+        adminNome: this.fe.adminNome,
+        adminEmail: this.fe.adminEmail,
+        adminEnviarEmail: Boolean(this.fe.adminEnviarEmail),
+        ...(!this.fe.adminEnviarEmail && this.fe.adminSenha ? { adminSenha: this.fe.adminSenha } : {}),
+      } : {}),
     };
     const req = id ? this.api.update('admin/empresas', id, corpo) : this.api.create('admin/empresas', corpo);
     req.subscribe({

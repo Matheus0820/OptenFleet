@@ -75,6 +75,10 @@ class UsuarioService {
         const { perfil, nivelAcesso, permissoes } = normalizarPerfilEPermissoes(dados);
         const nomeFinal = dados.nome?.trim() || colaboradorExistente?.nome;
 
+        const senhaEfetiva = dados.senha && String(dados.senha).trim()
+            ? String(dados.senha)
+            : crypto.randomBytes(32).toString('hex');
+
         const novo = await UsuarioRepository.create({
             nome: nomeFinal,
             email: dados.email,
@@ -84,7 +88,7 @@ class UsuarioService {
             perfil,
             permissoes,
             ativo: true,
-            senha: await hash(dados.senha),
+            senha: await hash(senhaEfetiva),
         });
 
         let colabVinculado = null;

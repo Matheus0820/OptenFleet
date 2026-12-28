@@ -9,6 +9,8 @@ import { obterDocumentosLegaisAtivos, registrarAceiteLegal } from '../services/l
 import { registrarAudit } from '../services/audit.service.js';
 import { removerArquivoPorUrl, salvarImagemProcessada } from '../services/upload.service.js';
 import UsuarioService from '../services/usuarios.service.js';
+import EmailService from '../services/email.service.js';
+import SenhaTokenService, { obterBaseUrlPublica } from '../services/senha-token.service.js';
 import { UsuarioDto } from '../dtos/usuarios.dto.js';
 import { env } from '../config/env.js';
 import { httpError } from '../utils/errors.js';
@@ -259,6 +261,15 @@ class AuthController {
                 detalhes: { plano: empresa.plano, status: empresa.status },
             });
 
+            EmailService.enviarBoasVindasEmpresa({
+                nome: usuario.nome,
+                email: usuario.email,
+                empresaNome: empresa.nomeFantasia,
+                plano: empresa.plano,
+                linkLogin: `${obterBaseUrlPublica(req)}/login`,
+                empresaId: empresa._id,
+            });
+
             res.status(201).json({
                 message: 'Empresa cadastrada com sucesso!',
                 token_user: accessToken,
@@ -355,6 +366,76 @@ class AuthController {
             if (antigo) await removerArquivoPorUrl(antigo);
 
             res.status(200).json({ usuario: new UsuarioDto(usuario) });
+        } catch (error) {
+            next(error);
+        }
+    }
+    static async esqueciSenha(req, res, next) {
+        try {
+            const emailNorm = String(req.body?.email || '').trim().toLowerCase();
+            if (!emailNorm || !emailNorm.includes('@')) {
+                throw httpError(400, 'Informe um e-mail válido.');
+            }
+
+            const usuario = await UsuarioRepository.findByEmail(emailNorm);
+            if (usuario && usuario.ativo !== false) {
+                const { token, expiraMinutos } = await SenhaTokenService.gerarToken({
+                    usuarioId: usuario._id,
+                    tipo: 'REDEFINIR',
+                    ip: req.ip,
+                });
+                const link = `${obterBaseUrlPublica(req)}/redefinir-senha/${token}`;
+                await EmailService.enviarRedefinicaoSenha({
+                    nome: usuario.nome,
+                    email: usuario.email,
+                    link,
+                    expiraMinutos,
+                    empresaId: usuario.empresa ?? null,
+                });
+                await registrarAudit({
+                    req,
+                    empresaId: usuario.empresa ?? null,
+                    ator: { id: usuario.id, nome: usuario.nome, escopo: usuario.escopo },
+                    acao: 'SOLICITAR_REDEFINICAO_SENHA',
+                    recurso: 'Usuario',
+                    recursoId: usuario._id,
+                });
+            }
+
+            // Resposta genérica anti-enumeração de contas
+            res.status(200).json({
+                message: 'Se o e-mail informado estiver cadastrado, enviaremos um link para redefinir sua senha em instantes.',
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async validarTokenSenha(req, res, next) {
+        try {
+            const info = await SenhaTokenService.validarToken(req.params.token);
+            res.status(200).json(info);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async definirSenha(req, res, next) {
+        try {
+            const { token, senha } = req.body ?? {};
+            const resultado = await SenhaTokenService.consumirEDefinirSenha({
+                tokenBruto: token,
+                novaSenha: senha,
+                ip: req.ip,
+            });
+            await registrarAudit({
+                req,
+                empresaId: resultado.empresaId,
+                acao: resultado.tipo === 'DEFINIR' ? 'DEFINIR_SENHA_INICIAL' : 'REDEFINIR_SENHA',
+                recurso: 'Usuario',
+                recursoId: resultado.usuarioId,
+            });
+            res.status(200).json({ message: resultado.message });
         } catch (error) {
             next(error);
         }

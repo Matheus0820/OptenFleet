@@ -28,6 +28,9 @@ router.get('/faturamento', AdminController.faturamento);
 router.get('/faturamento/pdf', AdminController.faturamentoPdf);
 router.get('/faturamento/planilha', AdminController.faturamentoPlanilha);
 
+router.get('/email/status', AdminController.emailStatus);
+router.post('/email/testar', AdminController.emailTestar);
+
 router.get('/catalogo', AdminCatalogoController.listar);
 router.post('/catalogo', AdminCatalogoController.criar);
 router.post('/catalogo/importar', uploadCatalogo.single('arquivo'), AdminCatalogoController.importar);

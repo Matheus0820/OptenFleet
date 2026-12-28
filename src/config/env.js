@@ -79,6 +79,29 @@ export const env = {
     get asaasApiKey() { return (process.env.ASAAS_API_KEY || '').trim(); },
     get asaasBaseUrl() { return (process.env.ASAAS_BASE_URL || 'https://sandbox.asaas.com/api/v3').trim().replace(/\/+$/, ''); },
     get asaasWebhookToken() { return (process.env.ASAAS_WEBHOOK_TOKEN || '').trim(); },
+    get smtp() {
+        const user = (process.env.SMTP_USER || '').trim();
+        const pass = (process.env.SMTP_PASS || '').trim();
+        const host = (process.env.SMTP_HOST || (user.endsWith('@gmail.com') ? 'smtp.gmail.com' : '')).trim();
+        const port = Number(process.env.SMTP_PORT) || 465;
+        const secure = process.env.SMTP_SECURE !== undefined && process.env.SMTP_SECURE !== ''
+            ? process.env.SMTP_SECURE === 'true'
+            : port === 465;
+        const fromEmail = (process.env.SMTP_FROM_EMAIL || user || 'noreply@optensolution.com').trim();
+        const fromName = (process.env.SMTP_FROM_NAME || 'Opt.en Solution').trim();
+        const replyTo = (process.env.SMTP_REPLY_TO || fromEmail).trim();
+        return {
+            host,
+            port,
+            secure,
+            user,
+            pass,
+            fromName,
+            fromEmail,
+            replyTo,
+            configurado: Boolean(host && user && pass),
+        };
+    },
     get deposito() {
         return {
             nome: process.env.DEPOT_NOME || 'Depósito Opt.en',

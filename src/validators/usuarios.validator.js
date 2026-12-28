@@ -17,9 +17,20 @@ const regras = (patch) => [
         .isIn(FUNCOES).withMessage('Função do colaborador inválida'),
     body('criarColaborador.horaInicioExpediente').if(body('criarColaborador').exists({ values: 'null' }))
         .isInt({ min: 0, max: 23 }).withMessage('Hora de início deve ser entre 0 e 23').toInt(),
-    campo(patch, 'senha', 'A senha')
-        .isLength({ min: 6 }).withMessage('A senha deve ter no mínimo 6 caracteres')
-        .matches(/\d/).withMessage('A senha deve conter pelo menos um número'),
+    body('enviarLinkSenha').optional().isBoolean().withMessage('enviarLinkSenha deve ser booleano'),
+    ...(patch
+        ? [
+            body('senha').optional()
+                .isLength({ min: 6 }).withMessage('A senha deve ter no mínimo 6 caracteres')
+                .matches(/\d/).withMessage('A senha deve conter pelo menos um número'),
+        ]
+        : [
+            body('senha')
+                .if((_v, { req }) => !req.body?.enviarLinkSenha)
+                .notEmpty().withMessage('A senha é obrigatória')
+                .isLength({ min: 6 }).withMessage('A senha deve ter no mínimo 6 caracteres')
+                .matches(/\d/).withMessage('A senha deve conter pelo menos um número'),
+        ]),
 ];
 
 export const regrasValidacaoUsuario = regras(false);
