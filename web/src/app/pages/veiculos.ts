@@ -135,6 +135,7 @@ interface AnoOpcaoUnificada {
           <tr>
             <th class="px-5 py-3">Veículo</th>
             <th class="px-5 py-3">Combustível</th>
+            <th class="px-5 py-3">Categoria</th>
             <th class="px-5 py-3">Capacidade</th>
             <th class="px-5 py-3">Autonomia</th>
             <th class="px-5 py-3">Emissão CO₂</th>
@@ -158,7 +159,19 @@ interface AnoOpcaoUnificada {
                   <span class="h-1.5 w-1.5 rounded-full" [class]="corPontoPropulsao(v.propulsao)"></span>
                   {{ rotuloPropulsaoCurto(v.propulsao) }}
                 </span>
-                <span class="mt-1 block text-[11px] text-slate-400">{{ v.categoria }}</span>
+              </td>
+              <td class="px-5 py-3.5">
+                <span class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                      [class]="v.categoria === 'Pessoas'
+                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                        : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'">
+                  @if (v.categoria === 'Pessoas') {
+                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  } @else {
+                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+                  }
+                  {{ v.categoria }}
+                </span>
               </td>
               <td class="px-5 py-3.5 text-xs tabular-nums text-slate-700 dark:text-slate-300">
                 <p class="font-semibold text-slate-900 dark:text-white">{{ v.capacidadeCargaKg ?? 600 }} kg</p>
@@ -208,7 +221,7 @@ interface AnoOpcaoUnificada {
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" class="px-5 py-10 text-center text-xs text-slate-400">
+              <td colspan="7" class="px-5 py-10 text-center text-xs text-slate-400">
                 {{ busca() || filtro() !== 'TODOS' ? 'Nenhum veículo encontrado com os filtros aplicados.' : 'Nenhum veículo cadastrado.' }}
               </td>
             </tr>
