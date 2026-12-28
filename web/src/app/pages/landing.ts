@@ -3,7 +3,7 @@ import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 interface TourItem {
-  id: 'dashboard' | 'campo' | 'planos';
+  id: 'dashboard' | 'campo' | 'rotas';
   aba: string;
   titulo: string;
   desc: string;
@@ -37,15 +37,15 @@ const TOUR_ITENS: TourItem[] = [
     ],
   },
   {
-    id: 'planos',
-    aba: '3. Planos & Escala',
-    titulo: 'Comece Grátis e Escale Sem Surpresas',
-    desc: 'Inicie hoje no plano gratuito sem cadastrar cartão de crédito e amplie seus limites conforme sua frota e sua carteira de clientes crescem.',
-    img: 'preview-planos.png',
+    id: 'rotas',
+    aba: '3. Rotas Inteligentes & Mapa',
+    titulo: 'Planejamento Multi-Dia no Mapa Interativo',
+    desc: 'Distribua atendimentos da semana inteira em segundos, visualizando cada dia em cores distintas no mapa viário real — com custo total, jornada da equipe e economia já calculados.',
+    img: 'preview-rotas.png',
     pontos: [
-      'Plano Gratuito permanente para começar sem risco',
-      'Upgrade instantâneo via Pix, Boleto ou Cartão',
-      'Descontos progressivos de até 25% na assinatura anual',
+      'Traçado real pelas ruas com previsão de tempo, distância e custo',
+      'Priorização automática de veículos elétricos e menor gasto por km',
+      'Exportação em 1 clique para Google Maps, Waze ou link do motorista',
     ],
   },
 ];
@@ -289,7 +289,7 @@ const FAQS = [
                 } @else if (t.id === 'campo') {
                   <svg class="h-4 w-4" [class]="tourAtivo() === t.id ? 'text-emerald-400' : 'text-emerald-600'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>
                 } @else {
-                  <svg class="h-4 w-4" [class]="tourAtivo() === t.id ? 'text-emerald-400' : 'text-emerald-600'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+                  <svg class="h-4 w-4" [class]="tourAtivo() === t.id ? 'text-emerald-400' : 'text-emerald-600'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
                 }
                 <span>{{ t.aba }}</span>
               </button>
@@ -510,7 +510,7 @@ export class Landing {
   tourItens = TOUR_ITENS;
   faqs = FAQS;
 
-  tourAtivo = signal<'dashboard' | 'campo' | 'planos'>('dashboard');
+  tourAtivo = signal<'dashboard' | 'campo' | 'rotas'>('dashboard');
   cicloAnual = signal(true);
   calcVeiculos = signal(10);
   calcKmDia = signal(85);
