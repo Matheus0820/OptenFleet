@@ -5,7 +5,7 @@ import ConfiguracaoService from './configuracoes.service.js';
 import { env } from '../config/env.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
-export const DESCONTO_ANUAL_PCT = 20;
+export const DESCONTO_ANUAL_PCT = 25;
 
 export const CATALOGO_PLANOS = [
     {
@@ -14,9 +14,11 @@ export const CATALOGO_PLANOS = [
         tagline: 'Use sem cartão e sem assinatura para testar e operar frotas micro.',
         destaque: false,
         gratuito: true,
+        descontoAnualPct: 0,
         precoMensal: 0,
         precoAnualMensal: 0,
         precoAnualTotal: 0,
+        economiaAnualReais: 0,
         limites: LIMITES_POR_PLANO.Gratuito,
         recursos: [
             'Até 2 veículos ativos e 1 usuário com login',
@@ -31,9 +33,11 @@ export const CATALOGO_PLANOS = [
         nome: 'Starter',
         tagline: 'Ideal para operações enxutas e pequenas frotas.',
         destaque: false,
+        descontoAnualPct: 15,
         precoMensal: 149,
-        precoAnualMensal: 119,
-        precoAnualTotal: 1428,
+        precoAnualMensal: 127,
+        precoAnualTotal: 1524,
+        economiaAnualReais: 264,
         limites: LIMITES_POR_PLANO.Starter,
         recursos: [
             'Até 5 veículos ativos e 3 usuários com login',
@@ -48,9 +52,11 @@ export const CATALOGO_PLANOS = [
         nome: 'Pro',
         tagline: 'Para integradores e frotas em crescimento com equipe de campo.',
         destaque: true,
+        descontoAnualPct: 20,
         precoMensal: 349,
         precoAnualMensal: 279,
         precoAnualTotal: 3348,
+        economiaAnualReais: 840,
         limites: LIMITES_POR_PLANO.Pro,
         recursos: [
             'Até 20 veículos ativos e 15 usuários com login',
@@ -65,9 +71,11 @@ export const CATALOGO_PLANOS = [
         nome: 'Enterprise',
         tagline: 'Operações multi-equipe com escala, auditoria e SLA dedicado.',
         destaque: false,
+        descontoAnualPct: 25,
         precoMensal: 899,
-        precoAnualMensal: 719,
-        precoAnualTotal: 8628,
+        precoAnualMensal: 674,
+        precoAnualTotal: 8088,
+        economiaAnualReais: 2700,
         limites: LIMITES_POR_PLANO.Enterprise,
         recursos: [
             'Até 500 veículos e 200 usuários com login (RBAC avançado)',

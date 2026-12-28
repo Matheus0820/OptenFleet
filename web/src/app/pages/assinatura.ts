@@ -39,7 +39,7 @@ import { Alerta, Modal } from '../shared/ui';
                       class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition"
                       [class]="ciclo() === 'ANUAL' ? 'bg-emerald-600 text-white' : 'text-gray-500'">
                 Anual
-                <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-black text-emerald-800">-{{ r.descontoAnualPct }}%</span>
+                <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-black text-emerald-800">até -{{ r.descontoAnualPct }}%</span>
               </button>
             </div>
           </div>
@@ -103,7 +103,7 @@ import { Alerta, Modal } from '../shared/ui';
                   </p>
                 } @else if (ciclo() === 'ANUAL') {
                   <p class="mt-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                    Cobrança anual de R$ {{ p.precoAnualTotal | number: '1.0-0' }} (economize {{ r.descontoAnualPct }}%)
+                    Anual: R$ {{ p.precoAnualTotal | number: '1.0-0' }} · economize R$ {{ (p.economiaAnualReais ?? 0) | number: '1.0-0' }}/ano (-{{ p.descontoAnualPct ?? r.descontoAnualPct }}%)
                   </p>
                 } @else {
                   <p class="mt-0.5 text-[11px] text-gray-400">Sem fidelidade · cancele quando quiser</p>

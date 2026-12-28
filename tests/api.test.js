@@ -37,7 +37,7 @@ const chamar = (caminho, { metodo = 'GET', corpo, auth, headers = {} } = {}) =>
     });
 
 test('rotas protegidas exigem token (incluindo POST /api/usuarios agora fechado e /api/admin)', async () => {
-    for (const c of ['/api/clientes', '/api/servicos', '/api/frota', '/api/frota/catalogo/modelos', '/api/frota/catalogo/fipe/marcas', '/api/colaboradores/jornada/resumo', '/api/rotas', '/api/rotas/64b000000000000000000001/status', '/api/rotas/64b000000000000000000001/dias/0/sugestoes-equipe', '/api/rotas/64b000000000000000000001/dias/0/geometria', '/api/rotas/64b000000000000000000001/dias/0/imprevistos', '/api/rotas/64b000000000000000000001/dias/0/exportar?formato=csv', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/empresa/tarifas-regionais', '/api/empresa/lgpd/exportar', '/api/billing/assinatura', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/admin/catalogo', '/api/relatorios/historico']) {
+    for (const c of ['/api/clientes', '/api/servicos', '/api/frota', '/api/frota/catalogo/modelos', '/api/frota/catalogo/fipe/marcas', '/api/colaboradores/jornada/resumo', '/api/rotas', '/api/rotas/64b000000000000000000001/status', '/api/rotas/64b000000000000000000001/dias/0/sugestoes-equipe', '/api/rotas/64b000000000000000000001/dias/0/geometria', '/api/rotas/64b000000000000000000001/dias/0/imprevistos', '/api/rotas/64b000000000000000000001/dias/0/exportar?formato=csv', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/empresa/tarifas-regionais', '/api/empresa/lgpd/exportar', '/api/billing/assinatura', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/faturamento', '/api/admin/faturamento/pdf', '/api/admin/faturamento/planilha', '/api/admin/configuracoes', '/api/admin/catalogo', '/api/relatorios/historico']) {
         assert.equal((await chamar(c)).status, 401, c);
     }
     assert.equal((await chamar('/api/usuarios', { metodo: 'POST', corpo: { nome: 'X', email: 'x@x.com', senha: 'senha123' } })).status, 401);
@@ -90,6 +90,7 @@ test('Multi-Tenant & Opten Admin: empresa não acessa /api/admin e usuário sem 
     assert.equal((await chamar('/api/admin/configuracoes', { auth: gestorEmpresa })).status, 403);
     assert.equal((await chamar('/api/admin/empresas', { auth: gestorEmpresa })).status, 403);
     assert.equal((await chamar('/api/admin/catalogo', { auth: gestorEmpresa })).status, 403);
+    assert.equal((await chamar('/api/admin/faturamento', { auth: gestorEmpresa })).status, 403);
 
     const semEmpresa = { nivelAcesso: 'Gestor', escopo: 'EMPRESA', empresaId: null };
     assert.equal((await chamar('/api/clientes', { auth: semEmpresa })).status, 403);

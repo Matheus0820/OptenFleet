@@ -577,11 +577,45 @@ export interface PlanoCatalogo {
   tagline: string;
   destaque: boolean;
   gratuito?: boolean;
+  descontoAnualPct?: number;
   precoMensal: number;
   precoAnualMensal: number;
   precoAnualTotal: number;
+  economiaAnualReais?: number;
   limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
   recursos: string[];
+}
+
+export interface AdminFaturamentoRelatorio {
+  mes: string;
+  rotuloMes: string;
+  kpis: {
+    faturamentoMesReais: number;
+    faturamentoMesAnteriorReais: number;
+    variacaoMesAnteriorPct: number;
+    mrrEstimadoReais: number;
+    ticketMedioReais: number;
+    faturasPagas: number;
+    faturasPendentes: number;
+    valorPendenteReais: number;
+    empresasPagantes: number;
+    empresasGratuitas: number;
+  };
+  porPlano: { plano: string; valorReais: number; quantidade: number; percentual: number; cor: string }[];
+  porFidelidade: { ciclo: string; rotulo: string; valorReais: number; quantidade: number; percentual: number; cor: string }[];
+  evolucaoMensal: { periodo: string; rotulo: string; totalReais: number; mensalReais: number; anualReais: number; faturasPagas: number }[];
+  faturasMes: {
+    id: string;
+    empresaNome: string;
+    plano: string;
+    ciclo: string;
+    formaPagamento: string;
+    provedor: string;
+    valorReais: number;
+    status: string;
+    pagaEm: string | null;
+    createdAt: string;
+  }[];
 }
 
 export interface FaturaItem {

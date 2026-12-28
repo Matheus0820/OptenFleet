@@ -56,6 +56,59 @@ const server = app.listen(env.port, async () => {
         try {
             process.env.BASE_URL = baseUrl;
             await import('./seed.mjs');
+
+            // Popula histórico realista de faturas (6 meses) para o relatório financeiro do Painel Opten Admin
+            const { default: Empresa } = await import('../src/models/empresas.model.js');
+            const { default: Fatura } = await import('../src/models/fatura.model.js');
+            if ((await Fatura.countDocuments()) === 0) {
+                const empresas = await Empresa.find().lean();
+                const empBase = empresas[0];
+                if (empBase) {
+                    const agora = new Date();
+                    const dtMes = (offsetMeses, dia = 12) => new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() - offsetMeses, dia, 14, 0, 0));
+                    const amostras = [
+                        { off: 5, plano: 'Starter', ciclo: 'MENSAL', forma: 'PIX', valor: 149, status: 'PAGA' },
+                        { off: 5, plano: 'Pro', ciclo: 'MENSAL', forma: 'BOLETO', valor: 349, status: 'PAGA' },
+                        { off: 4, plano: 'Starter', ciclo: 'MENSAL', forma: 'PIX', valor: 149, status: 'PAGA' },
+                        { off: 4, plano: 'Pro', ciclo: 'MENSAL', forma: 'CARTAO', valor: 349, status: 'PAGA' },
+                        { off: 4, plano: 'Starter', ciclo: 'ANUAL', forma: 'PIX', valor: 1524, status: 'PAGA' },
+                        { off: 3, plano: 'Pro', ciclo: 'MENSAL', forma: 'PIX', valor: 349, status: 'PAGA' },
+                        { off: 3, plano: 'Pro', ciclo: 'MENSAL', forma: 'BOLETO', valor: 349, status: 'PAGA' },
+                        { off: 3, plano: 'Enterprise', ciclo: 'MENSAL', forma: 'CARTAO', valor: 899, status: 'PAGA' },
+                        { off: 2, plano: 'Starter', ciclo: 'MENSAL', forma: 'PIX', valor: 149, status: 'PAGA' },
+                        { off: 2, plano: 'Pro', ciclo: 'ANUAL', forma: 'PIX', valor: 3348, status: 'PAGA' },
+                        { off: 2, plano: 'Enterprise', ciclo: 'MENSAL', forma: 'BOLETO', valor: 899, status: 'PAGA' },
+                        { off: 1, plano: 'Starter', ciclo: 'MENSAL', forma: 'PIX', valor: 149, status: 'PAGA' },
+                        { off: 1, plano: 'Pro', ciclo: 'MENSAL', forma: 'CARTAO', valor: 349, status: 'PAGA' },
+                        { off: 1, plano: 'Pro', ciclo: 'ANUAL', forma: 'PIX', valor: 3348, status: 'PAGA' },
+                        { off: 1, plano: 'Enterprise', ciclo: 'MENSAL', forma: 'BOLETO', valor: 899, status: 'PAGA' },
+                        { off: 0, plano: 'Starter', ciclo: 'MENSAL', forma: 'PIX', valor: 149, status: 'PAGA' },
+                        { off: 0, plano: 'Starter', ciclo: 'ANUAL', forma: 'PIX', valor: 1524, status: 'PAGA' },
+                        { off: 0, plano: 'Pro', ciclo: 'MENSAL', forma: 'CARTAO', valor: 349, status: 'PAGA' },
+                        { off: 0, plano: 'Pro', ciclo: 'ANUAL', forma: 'PIX', valor: 3348, status: 'PAGA' },
+                        { off: 0, plano: 'Enterprise', ciclo: 'MENSAL', forma: 'BOLETO', valor: 899, status: 'PAGA' },
+                        { off: 0, plano: 'Enterprise', ciclo: 'ANUAL', forma: 'PIX', valor: 8088, status: 'PAGA' },
+                        { off: 0, plano: 'Pro', ciclo: 'MENSAL', forma: 'BOLETO', valor: 349, status: 'PENDENTE' },
+                    ];
+                    await Fatura.insertMany(amostras.map((a, idx) => {
+                        const d = dtMes(a.off, Math.min(25, 5 + (idx % 18)));
+                        return {
+                            empresa: empBase._id,
+                            provedor: 'SIMULADO',
+                            idExterno: `seed_fat_${idx + 1}`,
+                            plano: a.plano,
+                            ciclo: a.ciclo,
+                            formaPagamento: a.forma,
+                            valorReais: a.valor,
+                            status: a.status,
+                            vencimentoEm: d,
+                            pagaEm: a.status === 'PAGA' ? d : null,
+                            createdAt: d,
+                            updatedAt: d,
+                        };
+                    }));
+                }
+            }
         } catch (err) {
             console.error('Aviso ao rodar seed:', err.message);
         }
