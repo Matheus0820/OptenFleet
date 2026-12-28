@@ -6,6 +6,7 @@ import { extrairCoordenadas, coordenadaValida } from '../utils/maps.js';
 import { registrarAudit } from '../services/audit.service.js';
 import { removerArquivoPorUrl, salvarImagemProcessada } from '../services/upload.service.js';
 import TarifasRegionaisService, { UFS_BRASIL } from '../services/tarifas-regionais.service.js';
+import { cancelarEncerramentoLgpd, exportarDadosEmpresaLgpd, solicitarEncerramentoLgpd } from '../services/legal.service.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
 const inicioDoMes = () => {
@@ -48,6 +49,12 @@ const formatar = (e, uso = null) => ({
         margemMinPorParada: e.parametrosOperacao?.margemMinPorParada ?? null,
         pesoCo2ReaisKg: e.parametrosOperacao?.pesoCo2ReaisKg ?? null,
     },
+    billing: e.billing ?? null,
+    lgpd: {
+        encerramentoSolicitadoEm: e.lgpd?.encerramentoSolicitadoEm ?? null,
+        encerramentoAgendadoPara: e.lgpd?.encerramentoAgendadoPara ?? null,
+        motivoEncerramento: e.lgpd?.motivoEncerramento ?? '',
+    },
     ...(uso && { uso }),
 });
 
@@ -86,7 +93,7 @@ class EmpresaController {
             const empresa = await Empresa.findById(req.empresaId);
             if (!empresa) throw naoEncontrado('Empresa');
 
-            const { nomeFantasia, razaoSocial, cnpj, deposito, tema, tarifas, parametrosOperacao } = req.body ?? {};
+            const { nomeFantasia, razaoSocial, cnpj, deposito, tema, tarifas } = req.body ?? {};
             if (nomeFantasia?.trim()) empresa.nomeFantasia = nomeFantasia.trim();
             if (razaoSocial?.trim()) empresa.razaoSocial = razaoSocial.trim();
             if (cnpj !== undefined) empresa.cnpj = cnpj?.trim() || null;
@@ -148,25 +155,6 @@ class EmpresaController {
                 }
                 if (tarifas.energiaKwh !== undefined) {
                     empresa.tarifas.energiaKwh = validarTarifa(tarifas.energiaKwh, 50, 'Tarifa de energia elétrica (kWh)');
-                }
-            }
-
-            if (parametrosOperacao && typeof parametrosOperacao === 'object') {
-                empresa.parametrosOperacao = empresa.parametrosOperacao ?? {};
-                const parseOpcional = (val, max, nome) => {
-                    if (val === null || val === '') return null;
-                    const n = Number(val);
-                    if (Number.isNaN(n) || n < 0 || n > max) throw httpError(400, `${nome} inválido.`);
-                    return n;
-                };
-                if (parametrosOperacao.margemImprevistoPct !== undefined) {
-                    empresa.parametrosOperacao.margemImprevistoPct = parseOpcional(parametrosOperacao.margemImprevistoPct, 50, 'Margem de imprevistos (%)');
-                }
-                if (parametrosOperacao.margemMinPorParada !== undefined) {
-                    empresa.parametrosOperacao.margemMinPorParada = parseOpcional(parametrosOperacao.margemMinPorParada, 60, 'Margem por parada (min)');
-                }
-                if (parametrosOperacao.pesoCo2ReaisKg !== undefined) {
-                    empresa.parametrosOperacao.pesoCo2ReaisKg = parseOpcional(parametrosOperacao.pesoCo2ReaisKg, 10, 'Peso ambiental (R$/kg CO2)');
                 }
             }
 
@@ -243,6 +231,59 @@ class EmpresaController {
             });
 
             res.status(200).json(formatar(empresa));
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async exportarLgpd(req, res, next) {
+        try {
+            const pacote = await exportarDadosEmpresaLgpd(req.empresaId);
+            await registrarAudit({
+                req,
+                acao: 'EXPORTAR_DADOS_LGPD',
+                recurso: 'Empresa',
+                recursoId: req.empresaId,
+                detalhes: pacote.resumoQuantitativo,
+            });
+            const slug = String(pacote.empresa?.nomeFantasia ?? 'empresa').replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase();
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="opten-fleet-lgpd-${slug}.json"`);
+            res.status(200).send(JSON.stringify(pacote, null, 2));
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async solicitarEncerramento(req, res, next) {
+        try {
+            const resultado = await solicitarEncerramentoLgpd({
+                empresaId: req.empresaId,
+                motivo: req.body?.motivo ?? '',
+            });
+            await registrarAudit({
+                req,
+                acao: 'SOLICITAR_ENCERRAMENTO_LGPD',
+                recurso: 'Empresa',
+                recursoId: req.empresaId,
+                detalhes: resultado,
+            });
+            res.status(200).json(resultado);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async cancelarEncerramento(req, res, next) {
+        try {
+            const resultado = await cancelarEncerramentoLgpd(req.empresaId);
+            await registrarAudit({
+                req,
+                acao: 'CANCELAR_ENCERRAMENTO_LGPD',
+                recurso: 'Empresa',
+                recursoId: req.empresaId,
+            });
+            res.status(200).json(resultado);
         } catch (error) {
             next(error);
         }

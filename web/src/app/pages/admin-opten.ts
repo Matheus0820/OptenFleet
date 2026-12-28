@@ -8,10 +8,11 @@ import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { AdminCatalogoResposta, AdminResumo, AuditLogItem, AuditLogResposta, CatalogoVeiculoSpec, ChamadoSuporte, ConfiguracaoSistema, EmpresaResumo, Propulsao } from '../core/models';
 import { Alerta, ConfirmModal, DatePickerPtBr, Modal, PasswordInput } from '../shared/ui';
+import { AdminFaturamento } from './admin-faturamento';
 
-type AbaAdmin = 'resumo' | 'empresas' | 'catalogo' | 'chamados' | 'configuracoes' | 'auditoria';
+type AbaAdmin = 'resumo' | 'empresas' | 'faturamento' | 'catalogo' | 'chamados' | 'configuracoes' | 'auditoria';
 
-const ABAS_VALIDAS = new Set<AbaAdmin>(['resumo', 'empresas', 'catalogo', 'chamados', 'configuracoes', 'auditoria']);
+const ABAS_VALIDAS = new Set<AbaAdmin>(['resumo', 'empresas', 'faturamento', 'catalogo', 'chamados', 'configuracoes', 'auditoria']);
 
 const ROTULOS_ACOES: Record<string, string> = {
   LOGIN: 'Login realizado',
@@ -75,6 +76,10 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
     titulo: 'Empresas Clientes',
     subtitulo: 'Cadastre tenants, ajuste planos/limites ou inicie Acesso Assistido auditado para suporte.',
   },
+  faturamento: {
+    titulo: 'Relatório de Faturamento (Opten Solution)',
+    subtitulo: 'Receita mensal detalhada por plano, fidelidade (Mensal × Anual), evolução dos últimos 6 meses e exportação PDF/Excel.',
+  },
   catalogo: {
     titulo: 'Catálogo Global de Veículos (INMETRO PBEV)',
     subtitulo: 'Gerencie os modelos disponíveis para todas as empresas ou importe novas tabelas oficiais do INMETRO (PDF/CSV/JSON).',
@@ -95,7 +100,7 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
 
 @Component({
   selector: 'app-admin-opten',
-  imports: [FormsModule, DatePipe, DecimalPipe, Alerta, Modal, ConfirmModal, DatePickerPtBr, PasswordInput],
+  imports: [FormsModule, DatePipe, DecimalPipe, Alerta, Modal, ConfirmModal, DatePickerPtBr, PasswordInput, AdminFaturamento],
   template: `
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -105,6 +110,10 @@ const CABECALHO_SECAO: Record<AbaAdmin, { titulo: string; subtitulo: string }> =
       @if (aba() === 'empresas') {
         <button class="btn-primary" type="button" (click)="abrirNovaEmpresa()">+ Cadastrar Empresa</button>
       }
+      @if (aba() === 'faturamento') {
+        <app-admin-faturamento />
+      }
+
       @if (aba() === 'catalogo') {
         <div class="flex flex-wrap items-center gap-2">
           <button class="btn-dark" type="button" (click)="abrirImportarCatalogo()">Importar PBEV (PDF/CSV)</button>

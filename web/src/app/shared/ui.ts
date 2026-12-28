@@ -20,6 +20,23 @@ const formatarBr = (iso?: string | null) => {
   const p = parseIso(iso);
   return p ? `${pad2(p.dia)}/${pad2(p.mes + 1)}/${p.ano}` : '';
 };
+const parseIsoMes = (ym?: string | null): { ano: number; mes: number } | null => {
+  if (!ym || !/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null;
+  const [a, m] = ym.split('-').map(Number);
+  return { ano: a, mes: m - 1 };
+};
+const formatarMesBr = (ym?: string | null) => {
+  const p = parseIsoMes(ym);
+  return p ? `${pad2(p.mes + 1)}/${p.ano}` : '';
+};
+const parseMesBrParaIso = (texto: string): string | null => {
+  const m = texto.match(/^(0[1-9]|1[0-2])\/(\d{4})$/);
+  if (!m) return null;
+  const mes = Number(m[1]);
+  const ano = Number(m[2]);
+  if (ano < 1900 || ano > 2100) return null;
+  return `${ano}-${pad2(mes)}`;
+};
 const parseBrParaIso = (texto: string): string | null => {
   const m = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!m) return null;
@@ -58,17 +75,17 @@ const parseBrParaIso = (texto: string): string | null => {
       <input type="text"
              inputmode="numeric"
              autocomplete="off"
-             maxlength="10"
+             [attr.maxlength]="modo() === 'mes' ? 7 : 10"
              [id]="inputId()"
              [value]="textoInput()"
-             [placeholder]="placeholder()"
+             [placeholder]="placeholderEfetivo()"
              (focus)="abrirCalendario()"
              (input)="aoDigitar($event)"
              (blur)="aoSairDoCampo()"
              (keydown)="aoTeclar($event)"
              class="w-full min-w-0 bg-transparent text-xs font-semibold text-gray-800 outline-none placeholder:font-normal placeholder:text-gray-400 dark:text-white" />
 
-      @if (textoInput() || valor()) {
+      @if (permiteLimpar() && (textoInput() || valor())) {
         <button type="button"
                 aria-label="Limpar data"
                 (mousedown)="$event.preventDefault(); limpar($event)"
@@ -182,16 +199,21 @@ const parseBrParaIso = (texto: string): string | null => {
         <div class="mt-3 flex items-center justify-between border-t border-gray-100 pt-2.5 dark:border-gray-800">
           <button type="button" (click)="selecionarHoje()"
                   class="rounded-lg px-2.5 py-1 text-[11px] font-bold text-emerald-600 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30">
-            Hoje
+            {{ modo() === 'mes' ? 'Mês atual' : 'Hoje' }}
           </button>
           <div class="flex items-center gap-1">
-            @if (visao() !== 'dias') {
+            @if (modo() === 'data' && visao() !== 'dias') {
               <button type="button" (click)="visao.set('dias')"
                       class="rounded-lg px-2 py-1 text-[11px] font-semibold text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800">
                 Voltar aos dias
               </button>
+            } @else if (modo() === 'mes' && visao() === 'anos') {
+              <button type="button" (click)="visao.set('meses')"
+                      class="rounded-lg px-2 py-1 text-[11px] font-semibold text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800">
+                Voltar aos meses
+              </button>
             }
-            @if (valor() || textoInput()) {
+            @if (permiteLimpar() && (valor() || textoInput())) {
               <button type="button" (click)="limpar($event)"
                       class="rounded-lg px-2 py-1 text-[11px] font-bold text-gray-400 transition-colors hover:text-red-500">
                 Limpar
@@ -206,7 +228,9 @@ export class DatePickerPtBr {
   private hostEl = inject(ElementRef<HTMLElement>);
 
   valor = input<string>('');
-  placeholder = input('dd/mm/aaaa');
+  modo = input<'data' | 'mes'>('data');
+  permiteLimpar = input(true);
+  placeholder = input('');
   inputId = input('');
   min = input('');
   max = input('');
@@ -219,6 +243,7 @@ export class DatePickerPtBr {
   readonly anoAtual = this.hoje.getFullYear();
   readonly mesAtual = this.hoje.getMonth();
   readonly hojeIso = paraIso(this.anoAtual, this.mesAtual, this.hoje.getDate());
+  readonly mesAtualIso = `${this.anoAtual}-${pad2(this.mesAtual + 1)}`;
 
   aberto = signal(false);
   visao = signal<'dias' | 'meses' | 'anos'>('dias');
@@ -228,16 +253,17 @@ export class DatePickerPtBr {
   textoInput = signal('');
   dataInvalida = signal(false);
 
+  placeholderEfetivo = computed(() => this.placeholder() || (this.modo() === 'mes' ? 'mm/aaaa' : 'dd/mm/aaaa'));
   nomeMesVisivel = computed(() => MESES_COMPLETOS[this.mesVisivel()]);
-  anoSelecionado = computed(() => parseIso(this.valor())?.ano ?? null);
-  mesSelecionado = computed(() => parseIso(this.valor())?.mes ?? null);
+  anoSelecionado = computed(() => (this.modo() === 'mes' ? parseIsoMes(this.valor())?.ano : parseIso(this.valor())?.ano) ?? null);
+  mesSelecionado = computed(() => (this.modo() === 'mes' ? parseIsoMes(this.valor())?.mes : parseIso(this.valor())?.mes) ?? null);
 
   listaAnos = computed(() => Array.from({ length: 12 }, (_, i) => this.inicioBlocoAnos() + i));
 
   constructor() {
     effect(() => {
       const iso = this.valor();
-      this.textoInput.set(formatarBr(iso));
+      this.textoInput.set(this.modo() === 'mes' ? formatarMesBr(iso) : formatarBr(iso));
       this.dataInvalida.set(false);
     });
   }
@@ -289,11 +315,11 @@ export class DatePickerPtBr {
 
   abrirCalendario() {
     if (this.aberto()) return;
-    const p = parseIso(this.valor());
+    const p = this.modo() === 'mes' ? parseIsoMes(this.valor()) : parseIso(this.valor());
     this.anoVisivel.set(p?.ano ?? this.anoAtual);
     this.mesVisivel.set(p?.mes ?? this.mesAtual);
     this.inicioBlocoAnos.set((p?.ano ?? this.anoAtual) - 5);
-    this.visao.set('dias');
+    this.visao.set(this.modo() === 'mes' ? 'meses' : 'dias');
     this.aberto.set(true);
   }
 
@@ -317,6 +343,35 @@ export class DatePickerPtBr {
 
   aoDigitar(ev: Event) {
     const inputEl = ev.target as HTMLInputElement;
+    if (this.modo() === 'mes') {
+      const digitos = inputEl.value.replace(/\D/g, '').slice(0, 6);
+      const mascarado = digitos.length > 2 ? `${digitos.slice(0, 2)}/${digitos.slice(2)}` : digitos;
+      this.textoInput.set(mascarado);
+      inputEl.value = mascarado;
+
+      if (!digitos.length) {
+        this.dataInvalida.set(false);
+        if (this.permiteLimpar() && this.valor()) this.valorChange.emit('');
+        return;
+      }
+      if (digitos.length === 6) {
+        const ym = parseMesBrParaIso(mascarado);
+        if (ym) {
+          this.dataInvalida.set(false);
+          const p = parseIsoMes(ym)!;
+          this.anoVisivel.set(p.ano);
+          this.mesVisivel.set(p.mes);
+          this.visao.set('meses');
+          if (ym !== this.valor()) this.valorChange.emit(ym);
+        } else {
+          this.dataInvalida.set(true);
+        }
+      } else {
+        this.dataInvalida.set(false);
+      }
+      return;
+    }
+
     const digitos = inputEl.value.replace(/\D/g, '').slice(0, 8);
     let mascarado = digitos;
     if (digitos.length > 4) {
@@ -355,6 +410,21 @@ export class DatePickerPtBr {
 
   aoSairDoCampo() {
     const texto = this.textoInput().trim();
+    if (this.modo() === 'mes') {
+      if (!texto) {
+        this.dataInvalida.set(false);
+        if (this.permiteLimpar() && this.valor()) this.valorChange.emit('');
+        else this.textoInput.set(formatarMesBr(this.valor()));
+        return;
+      }
+      const ym = parseMesBrParaIso(texto);
+      if (!ym) {
+        this.textoInput.set(formatarMesBr(this.valor()));
+        this.dataInvalida.set(false);
+      }
+      return;
+    }
+
     if (!texto) {
       this.dataInvalida.set(false);
       if (this.valor()) this.valorChange.emit('');
@@ -407,6 +477,14 @@ export class DatePickerPtBr {
 
   escolherMes(mes: number) {
     this.mesVisivel.set(mes);
+    if (this.modo() === 'mes') {
+      const ym = `${this.anoVisivel()}-${pad2(mes + 1)}`;
+      this.textoInput.set(formatarMesBr(ym));
+      this.dataInvalida.set(false);
+      this.valorChange.emit(ym);
+      this.aberto.set(false);
+      return;
+    }
     this.visao.set('dias');
   }
 
@@ -418,6 +496,15 @@ export class DatePickerPtBr {
   }
 
   selecionarHoje() {
+    if (this.modo() === 'mes') {
+      this.anoVisivel.set(this.anoAtual);
+      this.mesVisivel.set(this.mesAtual);
+      this.textoInput.set(formatarMesBr(this.mesAtualIso));
+      this.dataInvalida.set(false);
+      this.valorChange.emit(this.mesAtualIso);
+      this.aberto.set(false);
+      return;
+    }
     const minIso = this.min();
     const maxIso = this.max();
     if ((minIso && this.hojeIso < minIso) || (maxIso && this.hojeIso > maxIso)) return;
@@ -596,4 +683,393 @@ export class PasswordInput {
 export class Alerta {
   texto = input<string | null>('');
   tipo = input<'erro' | 'aviso'>('erro');
+}
+
+const CORES_RAPIDAS: { hex: string; nome: string }[] = [
+  { hex: '#10b981', nome: 'Esmeralda' },
+  { hex: '#059669', nome: 'Floresta' },
+  { hex: '#0d9488', nome: 'Petróleo' },
+  { hex: '#0284c7', nome: 'Azul Céu' },
+  { hex: '#2563eb', nome: 'Azul Solar' },
+  { hex: '#4f46e5', nome: 'Índigo' },
+  { hex: '#7c3aed', nome: 'Violeta' },
+  { hex: '#db2777', nome: 'Magenta' },
+  { hex: '#e11d48', nome: 'Rubi' },
+  { hex: '#ea580c', nome: 'Terracota' },
+  { hex: '#d97706', nome: 'Âmbar' },
+  { hex: '#0f172a', nome: 'Ardósia' },
+];
+
+function hexParaRgb(hex: string): [number, number, number] {
+  const limpo = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.slice(1) : '10b981';
+  return [
+    parseInt(limpo.slice(0, 2), 16),
+    parseInt(limpo.slice(2, 4), 16),
+    parseInt(limpo.slice(4, 6), 16),
+  ];
+}
+
+function rgbParaHex(r: number, g: number, b: number): string {
+  const c = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+
+function hexParaHsv(hex: string): { h: number; s: number; v: number } {
+  const [r8, g8, b8] = hexParaRgb(hex);
+  const r = r8 / 255; const g = g8 / 255; const b = b8 / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  return { h, s: max === 0 ? 0 : d / max, v: max };
+}
+
+function hsvParaHex(h: number, s: number, v: number): string {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0; let g = 0; let b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  return rgbParaHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
+function contrasteComBranco(hex: string): number {
+  const [r, g, b] = hexParaRgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (lum + 0.05);
+}
+
+@Component({
+  selector: 'app-color-picker',
+  styles: [`
+    .opten-swatch { forced-color-adjust: none; }
+    .opten-hue-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 14px;
+      border-radius: 9999px;
+      background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      cursor: pointer;
+      forced-color-adjust: none;
+    }
+    .opten-hue-range:focus-visible {
+      outline: 2px solid #10b981;
+      outline-offset: 3px;
+    }
+    .opten-hue-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: var(--hue-thumb, #10b981);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+    .opten-hue-range::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: var(--hue-thumb, #10b981);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+  `],
+  host: {
+    class: 'relative block',
+    '[class.z-50]': 'aberto()',
+    '(document:mousedown)': 'aoClicarFora($event)',
+    '(document:keydown.escape)': 'aberto.set(false)',
+  },
+  template: `
+    <div #triggerWrap class="input flex w-full items-center gap-2 py-1.5! pl-2! pr-2.5! text-xs focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-200">
+      <button type="button"
+              (click)="alternar(triggerWrap)"
+              [attr.aria-expanded]="aberto()"
+              aria-haspopup="dialog"
+              [attr.aria-label]="'Abrir seletor de ' + rotulo()"
+              class="opten-swatch h-7 w-8 shrink-0 rounded-lg border border-black/15 shadow-inner transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+              [style.background-color]="corSegura()"></button>
+
+      <input type="text"
+             [id]="inputId()"
+             maxlength="7"
+             autocomplete="off"
+             [value]="textoHex()"
+             (focus)="abrir(triggerWrap)"
+             (input)="aoDigitarHex($event)"
+             (blur)="aoSairHex()"
+             placeholder="#10b981"
+             class="w-full min-w-0 bg-transparent font-mono text-xs font-bold uppercase text-gray-800 outline-none dark:text-white" />
+
+      <button type="button" (click)="alternar(triggerWrap)"
+              [attr.aria-label]="'Alternar paleta de ' + rotulo()"
+              class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200">
+        <svg class="h-3.5 w-3.5 transition-transform" [class.rotate-180]="aberto()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    @if (aberto()) {
+      <div role="dialog" [attr.aria-label]="'Seletor de ' + rotulo()"
+           (mousedown)="$event.preventDefault()"
+           [class]="abrirAcima() ? 'bottom-full mb-1.5' : 'top-full mt-1.5'"
+           class="absolute left-0 z-50 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
+        <!-- Área 2D Saturação × Brilho (com suporte completo a teclado + ARIA) -->
+        <div #svArea
+             role="slider"
+             tabindex="0"
+             [attr.aria-label]="'Saturação e brilho de ' + rotulo()"
+             aria-valuemin="0"
+             aria-valuemax="100"
+             [attr.aria-valuenow]="satPct()"
+             [attr.aria-valuetext]="'Saturação ' + satPct() + '%, brilho ' + valPct() + '%'"
+             (pointerdown)="iniciarArrastoSv($event, svArea)"
+             (keydown)="aoTeclarSv($event)"
+             class="opten-swatch relative h-36 w-full cursor-crosshair touch-none overflow-hidden rounded-xl border border-black/15 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+             [style.background-color]="corMatizPura()">
+          <div class="pointer-events-none absolute inset-0" style="background: linear-gradient(to right, #ffffff, rgba(255,255,255,0))"></div>
+          <div class="pointer-events-none absolute inset-0" style="background: linear-gradient(to top, #000000, rgba(0,0,0,0))"></div>
+          <div class="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md ring-1 ring-black/40"
+               [style.left.%]="sat() * 100"
+               [style.top.%]="(1 - val()) * 100"
+               [style.background-color]="corSegura()"></div>
+        </div>
+
+        <!-- Barra de Matiz nativa (<input type="range">) -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-gray-400">
+            <label [for]="hueId">Matiz</label>
+            <span class="font-mono text-gray-500 dark:text-gray-300">{{ hueGraus() }}°</span>
+          </div>
+          <input [id]="hueId"
+                 type="range"
+                 min="0"
+                 max="359"
+                 step="1"
+                 [value]="hueGraus()"
+                 [attr.aria-label]="'Matiz de ' + rotulo()"
+                 [attr.aria-valuetext]="hueGraus() + ' graus'"
+                 [style.--hue-thumb]="corMatizPura()"
+                 (mousedown)="$event.stopPropagation()"
+                 (input)="aoMudarHue($event)"
+                 class="opten-hue-range" />
+        </div>
+
+        <!-- Preview + Razão de Contraste WCAG + Conta-gotas -->
+        <div class="flex items-center justify-between gap-2 rounded-xl bg-gray-50 px-2.5 py-2 dark:bg-gray-800/70">
+          <div class="flex items-center gap-2">
+            <span class="opten-swatch h-6 w-6 rounded-lg border border-black/15" [style.background-color]="corSegura()"></span>
+            <span class="font-mono text-xs font-extrabold uppercase text-gray-800 dark:text-white">{{ corSegura() }}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  [title]="'Contraste com texto branco: ' + contrasteFormatado() + ':1'"
+                  [class]="contraste() >= 4.5
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : contraste() >= 3
+                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200'">
+              @if (contraste() >= 4.5) {
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                {{ contrasteFormatado() }}:1 · AA
+              } @else if (contraste() >= 3) {
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+                {{ contrasteFormatado() }}:1 · Médio
+              } @else {
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                {{ contrasteFormatado() }}:1 · Baixo
+              }
+            </span>
+            @if (suportaContaGotas) {
+              <button type="button" (click)="usarContaGotas()"
+                      title="Capturar cor da tela (Conta-gotas)"
+                      aria-label="Capturar cor da tela com conta-gotas"
+                      class="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/>
+                </svg>
+              </button>
+            }
+          </div>
+        </div>
+
+        <!-- Swatches rápidos com rótulos acessíveis -->
+        <div class="grid grid-cols-6 gap-1.5">
+          @for (c of coresRapidas; track c.hex) {
+            <button type="button"
+                    (click)="escolherCorRapida(c.hex)"
+                    [title]="c.nome + ' (' + c.hex.toUpperCase() + ')'"
+                    [attr.aria-label]="c.nome + ' ' + c.hex"
+                    class="opten-swatch h-6 w-full rounded-lg border transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500"
+                    [class]="corSegura().toLowerCase() === c.hex ? 'border-gray-900 ring-2 ring-emerald-400 dark:border-white' : 'border-black/15'"
+                    [style.background-color]="c.hex"></button>
+          }
+        </div>
+      </div>
+    }`,
+})
+export class ColorPickerOpten {
+  private hostEl = inject(ElementRef<HTMLElement>);
+
+  valor = input<string>('#10b981');
+  inputId = input('');
+  rotulo = input('cor');
+  valorChange = output<string>();
+
+  readonly hueId = `opten-hue-${++modalIdSeq}`;
+  readonly suportaContaGotas = typeof window !== 'undefined' && 'EyeDropper' in window;
+  coresRapidas = CORES_RAPIDAS;
+  aberto = signal(false);
+  abrirAcima = signal(false);
+  hue = signal(160);
+  sat = signal(0.91);
+  val = signal(0.73);
+  textoHex = signal('#10b981');
+
+  corSegura = computed(() => (/^#[0-9a-fA-F]{6}$/.test(this.valor()) ? this.valor() : '#10b981'));
+  hueGraus = computed(() => Math.round(this.hue()));
+  satPct = computed(() => Math.round(this.sat() * 100));
+  valPct = computed(() => Math.round(this.val() * 100));
+  corMatizPura = computed(() => hsvParaHex(this.hue(), 1, 1));
+  contraste = computed(() => contrasteComBranco(this.corSegura()));
+  contrasteFormatado = computed(() => this.contraste().toFixed(1));
+
+  constructor() {
+    effect(() => {
+      const hex = this.corSegura();
+      this.textoHex.set(hex.toUpperCase());
+      const hsv = hexParaHsv(hex);
+      if (hsv.s > 0.01 && hsv.v > 0.01) this.hue.set(hsv.h);
+      this.sat.set(hsv.s);
+      this.val.set(hsv.v);
+    });
+  }
+
+  private calcularDirecao(el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    const espacoAbaixo = window.innerHeight - r.bottom;
+    const espacoAcima = r.top;
+    this.abrirAcima.set(espacoAbaixo < 360 && espacoAcima > espacoAbaixo);
+  }
+
+  abrir(el: HTMLElement) {
+    this.calcularDirecao(el);
+    this.aberto.set(true);
+  }
+
+  alternar(el: HTMLElement) {
+    if (this.aberto()) {
+      this.aberto.set(false);
+    } else {
+      this.abrir(el);
+    }
+  }
+
+  aoClicarFora(ev: MouseEvent) {
+    if (this.aberto() && !this.hostEl.nativeElement.contains(ev.target as Node)) {
+      this.aberto.set(false);
+    }
+  }
+
+  private emitirAtual() {
+    const hex = hsvParaHex(this.hue(), this.sat(), this.val());
+    this.textoHex.set(hex.toUpperCase());
+    this.valorChange.emit(hex);
+  }
+
+  iniciarArrastoSv(ev: PointerEvent, el: HTMLElement) {
+    ev.preventDefault();
+    el.focus();
+    const atualizar = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+      this.sat.set(s);
+      this.val.set(v);
+      this.emitirAtual();
+    };
+    atualizar(ev);
+    const mover = (e: PointerEvent) => atualizar(e);
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+    };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+  }
+
+  aoTeclarSv(ev: KeyboardEvent) {
+    const passo = ev.shiftKey ? 0.1 : 0.02;
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); this.sat.set(Math.min(1, this.sat() + passo)); this.emitirAtual(); }
+    else if (ev.key === 'ArrowLeft') { ev.preventDefault(); this.sat.set(Math.max(0, this.sat() - passo)); this.emitirAtual(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); this.val.set(Math.min(1, this.val() + passo)); this.emitirAtual(); }
+    else if (ev.key === 'ArrowDown') { ev.preventDefault(); this.val.set(Math.max(0, this.val() - passo)); this.emitirAtual(); }
+  }
+
+  aoMudarHue(ev: Event) {
+    const h = Number((ev.target as HTMLInputElement).value);
+    if (!Number.isNaN(h)) {
+      this.hue.set(Math.max(0, Math.min(359, h)));
+      this.emitirAtual();
+    }
+  }
+
+  async usarContaGotas() {
+    if (!this.suportaContaGotas) return;
+    try {
+      const EyeDropperCtor = (window as unknown as { EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+      const res = await new EyeDropperCtor().open();
+      if (res?.sRGBHex && /^#[0-9a-fA-F]{6}$/.test(res.sRGBHex)) {
+        this.escolherCorRapida(res.sRGBHex.toLowerCase());
+      }
+    } catch {
+      // Usuário cancelou o conta-gotas
+    }
+  }
+
+  escolherCorRapida(hex: string) {
+    const hsv = hexParaHsv(hex);
+    this.hue.set(hsv.h);
+    this.sat.set(hsv.s);
+    this.val.set(hsv.v);
+    this.textoHex.set(hex.toUpperCase());
+    this.valorChange.emit(hex);
+  }
+
+  aoDigitarHex(ev: Event) {
+    const raw = (ev.target as HTMLInputElement).value.trim();
+    const norm = raw.startsWith('#') ? raw : `#${raw}`;
+    this.textoHex.set(norm.toUpperCase());
+    if (/^#[0-9a-fA-F]{6}$/.test(norm)) {
+      const hsv = hexParaHsv(norm);
+      if (hsv.s > 0.01 && hsv.v > 0.01) this.hue.set(hsv.h);
+      this.sat.set(hsv.s);
+      this.val.set(hsv.v);
+      this.valorChange.emit(norm.toLowerCase());
+    }
+  }
+
+  aoSairHex() {
+    if (!/^#[0-9a-fA-F]{6}$/.test(this.textoHex())) {
+      this.textoHex.set(this.corSegura().toUpperCase());
+    }
+  }
 }

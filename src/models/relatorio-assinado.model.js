@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
 
-export const TIPOS_RELATORIO = ['EMISSOES', 'EQUIPE', 'COMPLETO'];
+export const TIPOS_RELATORIO = ['EMISSOES', 'EQUIPE', 'COMPLETO', 'FATURAMENTO'];
 
 const relatorioAssinadoSchema = new mongoose.Schema({
     codigo: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
-    empresa: { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', required: true, index: true },
+    empresa: { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', default: null, index: true },
     empresaNome: { type: String, required: true, trim: true },
     empresaCnpj: { type: String, default: null, trim: true },
     tipo: { type: String, enum: TIPOS_RELATORIO, required: true },

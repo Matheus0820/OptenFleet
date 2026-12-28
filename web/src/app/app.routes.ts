@@ -6,6 +6,8 @@ export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.Login) },
   { path: 'validar', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
   { path: 'validar/:codigo', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
+  { path: 'legal', loadComponent: () => import('./pages/legal').then((m) => m.LegalPage) },
+  { path: 'legal/:doc', loadComponent: () => import('./pages/legal').then((m) => m.LegalPage) },
   { path: 'campo/:token', loadComponent: () => import('./pages/campo').then((m) => m.CampoPage) },
   {
     path: '',
@@ -23,6 +25,7 @@ export const routes: Routes = [
       { path: 'relatorios', canActivate: [permissaoGuard('relatorios:ver')], loadComponent: () => import('./pages/relatorios').then((m) => m.Relatorios) },
       { path: 'usuarios', canActivate: [permissaoGuard('usuarios:ver')], loadComponent: () => import('./pages/usuarios').then((m) => m.Usuarios) },
       { path: 'suporte', canActivate: [permissaoGuard('suporte:ver')], loadComponent: () => import('./pages/suporte').then((m) => m.Suporte) },
+      { path: 'assinatura', canActivate: [permissaoGuard('empresa:personalizar')], loadComponent: () => import('./pages/assinatura').then((m) => m.AssinaturaPage) },
       { path: 'empresa', canActivate: [permissaoGuard('empresa:personalizar')], loadComponent: () => import('./pages/empresa').then((m) => m.EmpresaPage) },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],

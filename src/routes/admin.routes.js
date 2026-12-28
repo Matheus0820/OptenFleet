@@ -24,6 +24,10 @@ router.post('/chamados/:id/mensagens', AdminController.responderChamado);
 
 router.get('/auditoria', AdminController.listarAuditoria);
 
+router.get('/faturamento', AdminController.faturamento);
+router.get('/faturamento/pdf', AdminController.faturamentoPdf);
+router.get('/faturamento/planilha', AdminController.faturamentoPlanilha);
+
 router.get('/catalogo', AdminCatalogoController.listar);
 router.post('/catalogo', AdminCatalogoController.criar);
 router.post('/catalogo/importar', uploadCatalogo.single('arquivo'), AdminCatalogoController.importar);

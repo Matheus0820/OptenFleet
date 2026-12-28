@@ -2,7 +2,7 @@ export type NivelAcesso = 'Colaborador' | 'Gestor';
 export type Escopo = 'EMPRESA' | 'OPTEN_ADMIN';
 export type Horizonte = 'Diário' | 'Semanal' | 'Mensal';
 export type StatusEmpresa = 'TRIAL' | 'ATIVA' | 'SUSPENSA';
-export type PlanoEmpresa = 'Starter' | 'Pro' | 'Enterprise';
+export type PlanoEmpresa = 'Gratuito' | 'Starter' | 'Pro' | 'Enterprise';
 export type StatusChamado = 'ABERTO' | 'EM_ATENDIMENTO' | 'AGUARDANDO_CLIENTE' | 'RESOLVIDO';
 
 export interface ConfiguracaoSessao {
@@ -52,6 +52,18 @@ export interface EmpresaResumo {
     margemImprevistoPct: number | null;
     margemMinPorParada: number | null;
     pesoCo2ReaisKg: number | null;
+  };
+  billing?: {
+    provedor: 'SIMULADO' | 'ASAAS';
+    ciclo: 'MENSAL' | 'ANUAL';
+    formaPagamento: 'PIX' | 'BOLETO' | 'CARTAO';
+    proximaCobrancaEm?: string | null;
+    gracePeriodAte?: string | null;
+  } | null;
+  lgpd?: {
+    encerramentoSolicitadoEm: string | null;
+    encerramentoAgendadoPara: string | null;
+    motivoEncerramento: string;
   };
   uso?: { veiculos: number; usuarios: number; rotasMes: number };
   createdAt?: string;
@@ -520,11 +532,146 @@ export interface SugestoesEquipeResposta {
 export interface Dashboard {
   rotas: number; colaboradores: number; frota: number; clientes: number;
   reducaoMensalCo2Kg: number; emissaoMensalCo2Kg: number;
+  roi?: {
+    economiaCombustivelReais: number;
+    economiaEvReais: number;
+    economiaTotalReais: number;
+    reducaoCo2Kg: number;
+    distanciaOtimizadaKm: number;
+  };
+  onboarding?: {
+    concluido: boolean;
+    progressoPct: number;
+    passos: { id: string; titulo: string; concluido: boolean; rota: string }[];
+  };
+  campoAoVivo?: {
+    diasEmAndamento: number;
+    paradasTotal: number;
+    paradasConcluidas: number;
+    paradasEmAtendimento: number;
+    paradasNaoAtendidas: number;
+    taxaConclusaoPct: number;
+    ultimasExecucoes: {
+      rotaId: string;
+      rotaNome: string;
+      dia: number;
+      placa: string;
+      modelo: string;
+      clienteNome: string;
+      tipoServico: string;
+      status: StatusParadaCampo;
+      motivoNaoAtendimento: string;
+      atualizadoEm: string;
+    }[];
+  };
   assinatura?: {
-    plano: PlanoEmpresa; status: StatusEmpresa; trialAte?: string | null;
+    plano: PlanoEmpresa; status: StatusEmpresa; trialAte?: string | null; diasRestantesTrial?: number;
     limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
     uso: { veiculos: number; usuarios: number; rotasMes: number };
   } | null;
+}
+
+export interface PlanoCatalogo {
+  id: PlanoEmpresa;
+  nome: string;
+  tagline: string;
+  destaque: boolean;
+  gratuito?: boolean;
+  descontoAnualPct?: number;
+  precoMensal: number;
+  precoAnualMensal: number;
+  precoAnualTotal: number;
+  economiaAnualReais?: number;
+  limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
+  recursos: string[];
+}
+
+export interface AdminFaturamentoRelatorio {
+  mes: string;
+  rotuloMes: string;
+  kpis: {
+    faturamentoMesReais: number;
+    faturamentoMesAnteriorReais: number;
+    variacaoMesAnteriorPct: number;
+    mrrEstimadoReais: number;
+    ticketMedioReais: number;
+    faturasPagas: number;
+    faturasPendentes: number;
+    valorPendenteReais: number;
+    empresasPagantes: number;
+    empresasGratuitas: number;
+  };
+  porPlano: { plano: string; valorReais: number; quantidade: number; percentual: number; cor: string }[];
+  porFidelidade: { ciclo: string; rotulo: string; valorReais: number; quantidade: number; percentual: number; cor: string }[];
+  evolucaoMensal: { periodo: string; rotulo: string; totalReais: number; mensalReais: number; anualReais: number; faturasPagas: number }[];
+  faturasMes: {
+    id: string;
+    empresaNome: string;
+    plano: string;
+    ciclo: string;
+    formaPagamento: string;
+    provedor: string;
+    valorReais: number;
+    status: string;
+    pagaEm: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface FaturaItem {
+  id: string;
+  provedor: 'SIMULADO' | 'ASAAS';
+  idExterno: string | null;
+  plano: PlanoEmpresa;
+  ciclo: 'MENSAL' | 'ANUAL';
+  formaPagamento: 'PIX' | 'BOLETO' | 'CARTAO';
+  valorReais: number;
+  status: 'PENDENTE' | 'PAGA' | 'VENCIDA' | 'CANCELADA';
+  vencimentoEm: string;
+  pagaEm: string | null;
+  pixCopiaECola: string;
+  linhaDigitavel: string;
+  urlFatura: string;
+  criadaPorNome: string;
+  createdAt: string;
+}
+
+export interface ResumoAssinaturaResposta {
+  modoGateway: 'SIMULADO' | 'ASAAS';
+  descontoAnualPct: number;
+  empresa: {
+    id: string;
+    nomeFantasia: string;
+    plano: PlanoEmpresa;
+    status: StatusEmpresa;
+    limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
+    trialAte?: string | null;
+    diasRestantesTrial: number;
+    billing?: {
+      provedor: 'SIMULADO' | 'ASAAS';
+      ciclo: 'MENSAL' | 'ANUAL';
+      formaPagamento: 'PIX' | 'BOLETO' | 'CARTAO';
+      proximaCobrancaEm?: string | null;
+      gracePeriodAte?: string | null;
+    };
+  };
+  planos: PlanoCatalogo[];
+  faturas: FaturaItem[];
+}
+
+export interface DocumentoLegalItem {
+  tipoDocumento: string;
+  titulo: string;
+  versao: string;
+  hashDocumento: string;
+  conteudo: string;
+}
+
+export interface DocumentosLegaisResposta {
+  dpoEmail: string;
+  termosUso: DocumentoLegalItem;
+  politicaPrivacidade: DocumentoLegalItem;
+  dpa: DocumentoLegalItem;
 }
 
 export interface RelEmissoes {

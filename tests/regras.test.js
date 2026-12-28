@@ -26,6 +26,8 @@ import { hashDriverToken } from '../src/services/driver.service.js';
 import TarifasRegionaisService from '../src/services/tarifas-regionais.service.js';
 import { interpretarResultado, precoCombustivelParaVeiculo } from '../src/services/planejamento.js';
 import { escolherMelhorAlternativa, filtrarImprevistosNoTrajeto } from '../src/services/imprevisto-via.service.js';
+import BillingService, { calcularValorAssinatura } from '../src/services/billing.service.js';
+import { agregarFaturamento } from '../src/services/admin-faturamento.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -343,4 +345,54 @@ test('Fase 5 imprevistos viários e recálculo inteligente: só sugere desvio qu
         alternativas: [{ fonte: 'osrm', coordenadas: viaDesvio, distanciaRealKm: 9.0, duracaoRealMin: 25 }],
     });
     assert.equal(semVantagem.sugestao, null);
+});
+
+test('Fase 6 Billing (Asaas + Modo Simulado): cálculo de planos mensal/anual e validação segura de token webhook', () => {
+    assert.equal(calcularValorAssinatura('Gratuito', 'MENSAL'), 0);
+    assert.equal(calcularValorAssinatura('Gratuito', 'ANUAL'), 0);
+    assert.equal(calcularValorAssinatura('Starter', 'MENSAL'), 149);
+    assert.equal(calcularValorAssinatura('Starter', 'ANUAL'), 1524);
+    assert.equal(calcularValorAssinatura('Pro', 'MENSAL'), 349);
+    assert.equal(calcularValorAssinatura('Pro', 'ANUAL'), 3348);
+    assert.equal(calcularValorAssinatura('Enterprise', 'ANUAL'), 8088);
+    assert.throws(() => calcularValorAssinatura('Inexistente', 'MENSAL'), { statusCode: 400 });
+    assert.throws(() => calcularValorAssinatura('Pro', 'TRIMESTRAL'), { statusCode: 400 });
+
+    const anterior = process.env.ASAAS_WEBHOOK_TOKEN;
+    try {
+        process.env.ASAAS_WEBHOOK_TOKEN = 'whsec_teste_opten_2026';
+        assert.equal(BillingService.validarTokenWebhookAsaas('whsec_teste_opten_2026'), true);
+        assert.equal(BillingService.validarTokenWebhookAsaas('token_errado'), false);
+        assert.equal(BillingService.validarTokenWebhookAsaas(''), false);
+    } finally {
+        if (anterior === undefined) delete process.env.ASAAS_WEBHOOK_TOKEN;
+        else process.env.ASAAS_WEBHOOK_TOKEN = anterior;
+    }
+});
+
+test('Fase 6 Relatório Administrativo de Faturamento: agrega por plano, fidelidade e evolução de 6 meses', () => {
+    const rel = agregarFaturamento({
+        mes: '2026-12',
+        empresas: [
+            { plano: 'Pro', status: 'ATIVA', billing: { ciclo: 'MENSAL' } },
+            { plano: 'Enterprise', status: 'ATIVA', billing: { ciclo: 'ANUAL' } },
+            { plano: 'Gratuito', status: 'ATIVA', billing: { ciclo: 'MENSAL' } },
+        ],
+        faturas: [
+            { id: '1', plano: 'Starter', ciclo: 'MENSAL', formaPagamento: 'PIX', provedor: 'SIMULADO', valorReais: 149, status: 'PAGA', pagaEm: '2026-11-10T10:00:00Z', createdAt: '2026-11-10T10:00:00Z' },
+            { id: '2', plano: 'Pro', ciclo: 'MENSAL', formaPagamento: 'PIX', provedor: 'SIMULADO', valorReais: 349, status: 'PAGA', pagaEm: '2026-12-05T10:00:00Z', createdAt: '2026-12-05T10:00:00Z' },
+            { id: '3', plano: 'Enterprise', ciclo: 'ANUAL', formaPagamento: 'PIX', provedor: 'SIMULADO', valorReais: 8088, status: 'PAGA', pagaEm: '2026-12-12T10:00:00Z', createdAt: '2026-12-12T10:00:00Z' },
+            { id: '4', plano: 'Starter', ciclo: 'MENSAL', formaPagamento: 'BOLETO', provedor: 'SIMULADO', valorReais: 149, status: 'PENDENTE', createdAt: '2026-12-20T10:00:00Z' },
+        ],
+    });
+    assert.equal(rel.kpis.faturamentoMesReais, 8437);
+    assert.equal(rel.kpis.faturasPagas, 2);
+    assert.equal(rel.kpis.faturasPendentes, 1);
+    assert.equal(rel.kpis.valorPendenteReais, 149);
+    assert.equal(rel.kpis.empresasPagantes, 2);
+    assert.equal(rel.kpis.empresasGratuitas, 1);
+    assert.equal(rel.evolucaoMensal.length, 6);
+    assert.equal(rel.porPlano.find((p) => p.plano === 'Enterprise').valorReais, 8088);
+    assert.equal(rel.porFidelidade.find((c) => c.ciclo === 'ANUAL').valorReais, 8088);
+    assert.equal(rel.porFidelidade.find((c) => c.ciclo === 'MENSAL').valorReais, 349);
 });

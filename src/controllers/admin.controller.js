@@ -7,6 +7,7 @@ import ChamadoSuporte, { STATUS_CHAMADO } from '../models/chamados.model.js';
 import AuditLog from '../models/audit.model.js';
 import ConfiguracaoService from '../services/configuracoes.service.js';
 import SessaoService from '../services/sessoes.service.js';
+import AdminFaturamentoService from '../services/admin-faturamento.service.js';
 import { registrarAudit } from '../services/audit.service.js';
 import { UsuarioDto } from '../dtos/usuarios.dto.js';
 import { env } from '../config/env.js';
@@ -472,6 +473,53 @@ class AdminController {
                     createdAt: l.createdAt,
                 })),
             });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async faturamento(req, res, next) {
+        try {
+            res.status(200).json(await AdminFaturamentoService.obterRelatorio(req.query.mes));
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async faturamentoPdf(req, res, next) {
+        try {
+            const baseUrl = `${req.protocol}://${req.get('host')}`;
+            const { pdfBuffer, nomeArquivo, relatorio, codigo } = await AdminFaturamentoService.gerarPdf(
+                req.query.mes,
+                req.usuario,
+                baseUrl,
+            );
+            await registrarAudit({
+                req,
+                acao: 'ADMIN_EXPORTAR_FATURAMENTO_PDF',
+                recurso: 'Faturamento',
+                detalhes: { mes: relatorio.mes, faturamentoMesReais: relatorio.kpis.faturamentoMesReais, codigo },
+            });
+            res.setHeader('Content-Type', 'application/pdf');
+            res.setHeader('Content-Disposition', `attachment; filename="${nomeArquivo}"`);
+            res.status(200).send(pdfBuffer);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async faturamentoPlanilha(req, res, next) {
+        try {
+            const { xlsxBuffer, nomeArquivo, relatorio } = await AdminFaturamentoService.gerarPlanilha(req.query.mes, req.usuario?.nome);
+            await registrarAudit({
+                req,
+                acao: 'ADMIN_EXPORTAR_FATURAMENTO_XLSX',
+                recurso: 'Faturamento',
+                detalhes: { mes: relatorio.mes, faturamentoMesReais: relatorio.kpis.faturamentoMesReais },
+            });
+            res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            res.setHeader('Content-Disposition', `attachment; filename="${nomeArquivo}"`);
+            res.status(200).send(xlsxBuffer);
         } catch (error) {
             next(error);
         }
