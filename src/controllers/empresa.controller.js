@@ -6,6 +6,7 @@ import { extrairCoordenadas, coordenadaValida } from '../utils/maps.js';
 import { registrarAudit } from '../services/audit.service.js';
 import { removerArquivoPorUrl, salvarImagemProcessada } from '../services/upload.service.js';
 import TarifasRegionaisService, { UFS_BRASIL } from '../services/tarifas-regionais.service.js';
+import { cancelarEncerramentoLgpd, exportarDadosEmpresaLgpd, solicitarEncerramentoLgpd } from '../services/legal.service.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
 const inicioDoMes = () => {
@@ -47,6 +48,12 @@ const formatar = (e, uso = null) => ({
         margemImprevistoPct: e.parametrosOperacao?.margemImprevistoPct ?? null,
         margemMinPorParada: e.parametrosOperacao?.margemMinPorParada ?? null,
         pesoCo2ReaisKg: e.parametrosOperacao?.pesoCo2ReaisKg ?? null,
+    },
+    billing: e.billing ?? null,
+    lgpd: {
+        encerramentoSolicitadoEm: e.lgpd?.encerramentoSolicitadoEm ?? null,
+        encerramentoAgendadoPara: e.lgpd?.encerramentoAgendadoPara ?? null,
+        motivoEncerramento: e.lgpd?.motivoEncerramento ?? '',
     },
     ...(uso && { uso }),
 });
@@ -243,6 +250,59 @@ class EmpresaController {
             });
 
             res.status(200).json(formatar(empresa));
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async exportarLgpd(req, res, next) {
+        try {
+            const pacote = await exportarDadosEmpresaLgpd(req.empresaId);
+            await registrarAudit({
+                req,
+                acao: 'EXPORTAR_DADOS_LGPD',
+                recurso: 'Empresa',
+                recursoId: req.empresaId,
+                detalhes: pacote.resumoQuantitativo,
+            });
+            const slug = String(pacote.empresa?.nomeFantasia ?? 'empresa').replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase();
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="opten-fleet-lgpd-${slug}.json"`);
+            res.status(200).send(JSON.stringify(pacote, null, 2));
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async solicitarEncerramento(req, res, next) {
+        try {
+            const resultado = await solicitarEncerramentoLgpd({
+                empresaId: req.empresaId,
+                motivo: req.body?.motivo ?? '',
+            });
+            await registrarAudit({
+                req,
+                acao: 'SOLICITAR_ENCERRAMENTO_LGPD',
+                recurso: 'Empresa',
+                recursoId: req.empresaId,
+                detalhes: resultado,
+            });
+            res.status(200).json(resultado);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    static async cancelarEncerramento(req, res, next) {
+        try {
+            const resultado = await cancelarEncerramentoLgpd(req.empresaId);
+            await registrarAudit({
+                req,
+                acao: 'CANCELAR_ENCERRAMENTO_LGPD',
+                recurso: 'Empresa',
+                recursoId: req.empresaId,
+            });
+            res.status(200).json(resultado);
         } catch (error) {
             next(error);
         }

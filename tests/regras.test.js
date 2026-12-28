@@ -26,6 +26,7 @@ import { hashDriverToken } from '../src/services/driver.service.js';
 import TarifasRegionaisService from '../src/services/tarifas-regionais.service.js';
 import { interpretarResultado, precoCombustivelParaVeiculo } from '../src/services/planejamento.js';
 import { escolherMelhorAlternativa, filtrarImprevistosNoTrajeto } from '../src/services/imprevisto-via.service.js';
+import BillingService, { calcularValorAssinatura } from '../src/services/billing.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -343,4 +344,24 @@ test('Fase 5 imprevistos viários e recálculo inteligente: só sugere desvio qu
         alternativas: [{ fonte: 'osrm', coordenadas: viaDesvio, distanciaRealKm: 9.0, duracaoRealMin: 25 }],
     });
     assert.equal(semVantagem.sugestao, null);
+});
+
+test('Fase 6 Billing (Asaas + Modo Simulado): cálculo de planos mensal/anual e validação segura de token webhook', () => {
+    assert.equal(calcularValorAssinatura('Starter', 'MENSAL'), 149);
+    assert.equal(calcularValorAssinatura('Pro', 'MENSAL'), 349);
+    assert.equal(calcularValorAssinatura('Pro', 'ANUAL'), 3348);
+    assert.equal(calcularValorAssinatura('Enterprise', 'ANUAL'), 8628);
+    assert.throws(() => calcularValorAssinatura('Inexistente', 'MENSAL'), { statusCode: 400 });
+    assert.throws(() => calcularValorAssinatura('Pro', 'TRIMESTRAL'), { statusCode: 400 });
+
+    const anterior = process.env.ASAAS_WEBHOOK_TOKEN;
+    try {
+        process.env.ASAAS_WEBHOOK_TOKEN = 'whsec_teste_opten_2026';
+        assert.equal(BillingService.validarTokenWebhookAsaas('whsec_teste_opten_2026'), true);
+        assert.equal(BillingService.validarTokenWebhookAsaas('token_errado'), false);
+        assert.equal(BillingService.validarTokenWebhookAsaas(''), false);
+    } finally {
+        if (anterior === undefined) delete process.env.ASAAS_WEBHOOK_TOKEN;
+        else process.env.ASAAS_WEBHOOK_TOKEN = anterior;
+    }
 });

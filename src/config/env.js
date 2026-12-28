@@ -76,6 +76,9 @@ export const env = {
         const raw = (process.env.SIGNING_PRIVATE_KEY_PEM || '').trim();
         return raw ? raw.replace(/\\n/g, '\n') : '';
     },
+    get asaasApiKey() { return (process.env.ASAAS_API_KEY || '').trim(); },
+    get asaasBaseUrl() { return (process.env.ASAAS_BASE_URL || 'https://sandbox.asaas.com/api/v3').trim().replace(/\/+$/, ''); },
+    get asaasWebhookToken() { return (process.env.ASAAS_WEBHOOK_TOKEN || '').trim(); },
     get deposito() {
         return {
             nome: process.env.DEPOT_NOME || 'Depósito Opt.en',

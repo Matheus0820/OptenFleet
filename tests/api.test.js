@@ -37,7 +37,7 @@ const chamar = (caminho, { metodo = 'GET', corpo, auth, headers = {} } = {}) =>
     });
 
 test('rotas protegidas exigem token (incluindo POST /api/usuarios agora fechado e /api/admin)', async () => {
-    for (const c of ['/api/clientes', '/api/servicos', '/api/frota', '/api/frota/catalogo/modelos', '/api/frota/catalogo/fipe/marcas', '/api/colaboradores/jornada/resumo', '/api/rotas', '/api/rotas/64b000000000000000000001/status', '/api/rotas/64b000000000000000000001/dias/0/sugestoes-equipe', '/api/rotas/64b000000000000000000001/dias/0/geometria', '/api/rotas/64b000000000000000000001/dias/0/imprevistos', '/api/rotas/64b000000000000000000001/dias/0/exportar?formato=csv', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/empresa/tarifas-regionais', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/admin/catalogo', '/api/relatorios/historico']) {
+    for (const c of ['/api/clientes', '/api/servicos', '/api/frota', '/api/frota/catalogo/modelos', '/api/frota/catalogo/fipe/marcas', '/api/colaboradores/jornada/resumo', '/api/rotas', '/api/rotas/64b000000000000000000001/status', '/api/rotas/64b000000000000000000001/dias/0/sugestoes-equipe', '/api/rotas/64b000000000000000000001/dias/0/geometria', '/api/rotas/64b000000000000000000001/dias/0/imprevistos', '/api/rotas/64b000000000000000000001/dias/0/exportar?formato=csv', '/api/dashboard', '/api/usuarios', '/api/empresa', '/api/empresa/tarifas-regionais', '/api/empresa/lgpd/exportar', '/api/billing/assinatura', '/api/suporte/chamados', '/api/admin/resumo', '/api/admin/configuracoes', '/api/admin/catalogo', '/api/relatorios/historico']) {
         assert.equal((await chamar(c)).status, 401, c);
     }
     assert.equal((await chamar('/api/usuarios', { metodo: 'POST', corpo: { nome: 'X', email: 'x@x.com', senha: 'senha123' } })).status, 401);
@@ -63,6 +63,14 @@ test('RBAC: Colaborador/Técnico não escreve em clientes/frota/rotas nem lê fr
     assert.equal((await chamar('/api/frota/catalogo/modelos', { auth: colab })).status, 403);
     assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/equipe', { metodo: 'PATCH', auth: colab, corpo: { colaboradorIds: [] } })).status, 403);
     assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/magic-link', { metodo: 'POST', auth: colab })).status, 403);
+    assert.equal((await chamar('/api/billing/checkout', { metodo: 'POST', auth: colab, corpo: { plano: 'Pro' } })).status, 403);
+    assert.equal((await chamar('/api/empresa/lgpd/exportar', { auth: colab })).status, 403);
+    assert.equal((await chamar('/api/empresa/lgpd/encerramento', { metodo: 'POST', auth: colab })).status, 403);
+});
+
+test('Fase 6 Webhook Asaas: rejeita requisições sem token válido com 401', async () => {
+    const r = await chamar('/api/billing/webhook/asaas', { metodo: 'POST', corpo: { event: 'PAYMENT_RECEIVED' } });
+    assert.equal(r.status, 401);
 });
 
 test('Fase 5 Driver API pública: /api/v1/driver/:token rejeita token inválido com 404', async () => {
@@ -138,7 +146,7 @@ test('onboarding exige aceite dos Termos de Uso e retorna documentos legais púb
     const docs = await chamar('/api/legal/documentos-ativos');
     assert.equal(docs.status, 200);
     const body = await docs.json();
-    assert.ok(body.termosUso.hashDocumento && body.politicaPrivacidade.hashDocumento);
+    assert.ok(body.termosUso.hashDocumento && body.politicaPrivacidade.hashDocumento && body.dpa.hashDocumento && body.dpoEmail);
 
     const semAceite = await chamar('/api/onboarding/empresa', {
         metodo: 'POST',

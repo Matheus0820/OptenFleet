@@ -67,11 +67,21 @@ const TEMA = 'opten.tema';
                   @case ('building') { <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/> }
                   @case ('settings') { <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/> }
                   @case ('audit') { <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 13h6M9 17h4"/> }
+                  @case ('billing') { <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/> }
                 }
               </svg><span>{{ item.rotulo }}</span>
             </a>
           }
         </nav>
+        <div class="mt-auto border-t border-gray-100 px-8 py-4 text-[10px] text-gray-400 dark:border-gray-800">
+          <div class="flex flex-wrap gap-2">
+            <a routerLink="/legal/termos" target="_blank" class="hover:text-emerald-600">Termos</a>
+            <span>·</span>
+            <a routerLink="/legal/privacidade" target="_blank" class="hover:text-emerald-600">Privacidade</a>
+            <span>·</span>
+            <a routerLink="/legal/dpa" target="_blank" class="hover:text-emerald-600">DPA</a>
+          </div>
+        </div>
       </aside>
 
       <main class="w-full max-w-full flex-1 p-4 sm:p-6 xl:p-10">
@@ -247,7 +257,10 @@ export class Shell implements OnInit, OnDestroy {
       ...(this.auth.temPermissao('relatorios:ver') ? [{ rota: '/relatorios', rotulo: 'Relatórios', icone: 'chart' }] : []),
       ...(this.auth.temPermissao('usuarios:ver') ? [{ rota: '/usuarios', rotulo: 'Usuários & Acessos', icone: 'shield' }] : []),
       ...(this.auth.temPermissao('suporte:ver') ? [{ rota: '/suporte', rotulo: 'Suporte', icone: 'support' }] : []),
-      ...(this.auth.temPermissao('empresa:personalizar') ? [{ rota: '/empresa', rotulo: 'Minha Empresa', icone: 'building' }] : []),
+      ...(this.auth.temPermissao('empresa:personalizar') ? [
+        { rota: '/assinatura', rotulo: 'Assinatura & Planos', icone: 'billing' },
+        { rota: '/empresa', rotulo: 'Minha Empresa', icone: 'building' },
+      ] : []),
     ];
   });
 

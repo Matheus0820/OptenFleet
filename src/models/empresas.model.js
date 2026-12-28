@@ -47,6 +47,20 @@ const empresaSchema = new mongoose.Schema({
         margemMinPorParada: { type: Number, default: null, min: 0, max: 60 },
         pesoCo2ReaisKg: { type: Number, default: null, min: 0, max: 10 },
     },
+    billing: {
+        provedor: { type: String, enum: ['SIMULADO', 'ASAAS'], default: 'SIMULADO' },
+        clienteExternoId: { type: String, default: null },
+        assinaturaExternaId: { type: String, default: null },
+        ciclo: { type: String, enum: ['MENSAL', 'ANUAL'], default: 'MENSAL' },
+        formaPagamento: { type: String, enum: ['PIX', 'BOLETO', 'CARTAO'], default: 'PIX' },
+        proximaCobrancaEm: { type: Date, default: null },
+        gracePeriodAte: { type: Date, default: null },
+    },
+    lgpd: {
+        encerramentoSolicitadoEm: { type: Date, default: null },
+        encerramentoAgendadoPara: { type: Date, default: null },
+        motivoEncerramento: { type: String, trim: true, maxlength: 300, default: '' },
+    },
     ativo: { type: Boolean, default: true },
 }, { timestamps: true });
 

@@ -1,11 +1,13 @@
+import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { EmpresaResumo, TarifaRegionalSugestao } from '../core/models';
 import { COR_PRIMARIA_PADRAO, COR_SECUNDARIA_PADRAO, ThemeService } from '../core/theme';
-import { Alerta } from '../shared/ui';
+import { Alerta, Modal } from '../shared/ui';
 
 const UFS_LISTA: { uf: string; estado: string }[] = [
   { uf: 'AC', estado: 'Acre' }, { uf: 'AL', estado: 'Alagoas' }, { uf: 'AM', estado: 'Amazonas' },
@@ -30,7 +32,7 @@ const PALETAS = [
 
 @Component({
   selector: 'app-empresa',
-  imports: [FormsModule, Alerta],
+  imports: [FormsModule, DatePipe, RouterLink, Alerta, Modal],
   template: `
     <div class="mb-6">
       <h2 class="text-lg font-bold text-gray-800 dark:text-white">Aparência, White-Label & Configurações da Empresa</h2>
@@ -67,6 +69,41 @@ const PALETAS = [
               </div>
             }
             <p class="text-[11px] text-gray-400">Colaboradores sem login são ilimitados em todos os planos.</p>
+            <a routerLink="/assinatura" class="btn-primary w-full justify-center py-2! text-[11px]">
+              Gerenciar Plano & Faturas
+            </a>
+          </div>
+
+          <!-- Privacidade & Compliance LGPD -->
+          <div class="card space-y-3.5 p-5">
+            <div>
+              <p class="label mb-0.5">Privacidade & Compliance (LGPD)</p>
+              <p class="text-[11px] text-gray-400">Portabilidade, documentos jurídicos e encerramento seguro da conta.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 text-[11px] font-bold">
+              <a routerLink="/legal/termos" target="_blank" class="rounded-lg bg-gray-100 px-2.5 py-1 text-gray-600 hover:text-emerald-600 dark:bg-gray-800 dark:text-gray-300">Termos de Uso</a>
+              <a routerLink="/legal/privacidade" target="_blank" class="rounded-lg bg-gray-100 px-2.5 py-1 text-gray-600 hover:text-emerald-600 dark:bg-gray-800 dark:text-gray-300">Privacidade</a>
+              <a routerLink="/legal/dpa" target="_blank" class="rounded-lg bg-gray-100 px-2.5 py-1 text-gray-600 hover:text-emerald-600 dark:bg-gray-800 dark:text-gray-300">DPA</a>
+            </div>
+            <button type="button" (click)="exportarDadosLgpd()" [disabled]="exportandoLgpd()"
+                    class="w-full rounded-xl border border-gray-200 px-3 py-2 text-xs font-bold text-gray-700 transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200">
+              {{ exportandoLgpd() ? 'Gerando pacote JSON…' : 'Exportar dados da empresa (Portabilidade JSON)' }}
+            </button>
+
+            @if (e.lgpd?.encerramentoAgendadoPara) {
+              <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                <p class="font-bold">Encerramento agendado para {{ e.lgpd?.encerramentoAgendadoPara | date: 'dd/MM/yyyy' }}</p>
+                <p class="mt-0.5 opacity-80">Seus dados serão anonimizados após a janela de 30 dias.</p>
+                <button type="button" (click)="cancelarEncerramento()" class="mt-2 font-black underline">
+                  Cancelar solicitação de encerramento
+                </button>
+              </div>
+            } @else {
+              <button type="button" (click)="abrirModalEncerramento()"
+                      class="w-full rounded-xl border border-red-200/80 px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30">
+                Solicitar encerramento / anonimização LGPD
+              </button>
+            }
           </div>
 
           <!-- Preview ao vivo do cabeçalho do relatório PDF + elementos da marca -->
@@ -328,6 +365,26 @@ const PALETAS = [
           </form>
         </div>
       </div>
+    }
+
+    @if (modalEncerramentoAberto()) {
+      <app-modal titulo="Solicitar Encerramento & Anonimização (LGPD)"
+                 subtitulo="Aplica-se uma janela de retenção de 30 dias antes da anonimização definitiva dos dados pessoais."
+                 (fechar)="modalEncerramentoAberto.set(false)">
+        <form class="space-y-4" (ngSubmit)="confirmarEncerramento()">
+          <div>
+            <label class="label" for="motEnc">Motivo (opcional)</label>
+            <textarea id="motEnc" class="input" rows="3" name="motEnc" [(ngModel)]="motivoEncerramento"
+                      placeholder="Ex.: Encerramento das operações / migração de sistema"></textarea>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" (click)="modalEncerramentoAberto.set(false)" class="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-500 dark:border-gray-700">Cancelar</button>
+            <button type="submit" [disabled]="processandoLgpd()" class="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">
+              {{ processandoLgpd() ? 'Agendando…' : 'Confirmar agendamento (30 dias)' }}
+            </button>
+          </div>
+        </form>
+      </app-modal>
     }`,
 })
 export class EmpresaPage implements OnDestroy {
@@ -344,6 +401,10 @@ export class EmpresaPage implements OnDestroy {
   enviandoLogo = signal<'dashboard' | 'relatorio' | null>(null);
   carregandoSugestao = signal(false);
   sugestaoAplicada = signal<TarifaRegionalSugestao | null>(null);
+  exportandoLgpd = signal(false);
+  modalEncerramentoAberto = signal(false);
+  processandoLgpd = signal(false);
+  motivoEncerramento = '';
 
   f = {
     nomeFantasia: '', razaoSocial: '', cnpj: '',
@@ -514,6 +575,53 @@ export class EmpresaPage implements OnDestroy {
         this.carregar();
       },
       error: (e) => { this.erro.set(mensagemErro(e)); this.salvando.set(false); },
+    });
+  }
+
+  exportarDadosLgpd() {
+    this.exportandoLgpd.set(true); this.erro.set('');
+    this.http.get('/api/empresa/lgpd/exportar', { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        this.exportandoLgpd.set(false);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `opten-fleet-lgpd-${(this.f.nomeFantasia || 'empresa').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.sucesso.set('Pacote de portabilidade LGPD (JSON) baixado com sucesso.');
+      },
+      error: (e) => { this.exportandoLgpd.set(false); this.erro.set(mensagemErro(e)); },
+    });
+  }
+
+  abrirModalEncerramento() {
+    this.motivoEncerramento = '';
+    this.modalEncerramentoAberto.set(true);
+  }
+
+  confirmarEncerramento() {
+    this.processandoLgpd.set(true); this.erro.set('');
+    this.http.post('/api/empresa/lgpd/encerramento', { motivo: this.motivoEncerramento }).subscribe({
+      next: () => {
+        this.processandoLgpd.set(false);
+        this.modalEncerramentoAberto.set(false);
+        this.sucesso.set('Encerramento agendado com janela de retenção de 30 dias (LGPD).');
+        this.carregar();
+      },
+      error: (e) => { this.processandoLgpd.set(false); this.erro.set(mensagemErro(e)); },
+    });
+  }
+
+  cancelarEncerramento() {
+    this.processandoLgpd.set(true); this.erro.set('');
+    this.http.delete('/api/empresa/lgpd/encerramento').subscribe({
+      next: () => {
+        this.processandoLgpd.set(false);
+        this.sucesso.set('Solicitação de encerramento cancelada com sucesso.');
+        this.carregar();
+      },
+      error: (e) => { this.processandoLgpd.set(false); this.erro.set(mensagemErro(e)); },
     });
   }
 }
