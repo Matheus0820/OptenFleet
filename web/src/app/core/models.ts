@@ -536,8 +536,24 @@ export interface Dashboard {
     economiaCombustivelReais: number;
     economiaEvReais: number;
     economiaTotalReais: number;
+    variacaoEconomiaPct?: number;
     reducaoCo2Kg: number;
     distanciaOtimizadaKm: number;
+  };
+  economiaMensal?: {
+    periodo: string;
+    rotulo: string;
+    economiaReais: number;
+    reducaoCo2Kg: number;
+    rotas: number;
+  }[];
+  frotaComposicao?: {
+    total: number;
+    eletricos: number;
+    hibridos: number;
+    combustao: number;
+    pctEletricos: number;
+    custoMedioKmReais: number;
   };
   onboarding?: {
     concluido: boolean;

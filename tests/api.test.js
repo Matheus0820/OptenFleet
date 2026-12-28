@@ -216,12 +216,16 @@ test('hardening Fase 0: CORS bloqueia origem externa fora da allowlist e aceita 
 
 test('hardening Fase 0: Swagger fica oculto em produção por padrão', async () => {
     const anterior = process.env.NODE_ENV;
+    const swaggerAnterior = process.env.SWAGGER_ENABLED;
     process.env.NODE_ENV = 'production';
+    delete process.env.SWAGGER_ENABLED;
     try {
         const r = await fetch(base + '/api-docs/');
         assert.equal(r.status, 404);
     } finally {
         process.env.NODE_ENV = anterior;
+        if (swaggerAnterior === undefined) delete process.env.SWAGGER_ENABLED;
+        else process.env.SWAGGER_ENABLED = swaggerAnterior;
     }
 });
 

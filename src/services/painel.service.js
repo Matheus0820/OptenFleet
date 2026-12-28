@@ -11,6 +11,19 @@ const inicioDoMes = () => {
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 };
 
+const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+const listarUltimos6Meses = () => {
+    const hoje = new Date();
+    const lista = [];
+    for (let i = 5; i >= 0; i--) {
+        const dt = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() - i, 1));
+        const periodo = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+        lista.push({ periodo, rotulo: MESES_CURTOS[dt.getUTCMonth()], dt });
+    }
+    return lista;
+};
+
 const CAMPOS = ['distanciaKm', 'tempoMin', 'litros', 'co2Kg', 'reducaoCo2Kg'];
 
 const somar = (rotas) =>
@@ -20,27 +33,79 @@ const resumos = (filtro = {}) => Rota.find(filtro).select('createdAt resumo').le
 
 class PainelService {
     static async dashboard(empresaId) {
-        const [rotas, colaboradores, frota, clientes, usuariosAtivos, empresa, doMes, recentesCampo] = await Promise.all([
+        const ultimos6 = listarUltimos6Meses();
+        const inicio6Meses = ultimos6[0].dt;
+
+        const [rotas, colaboradores, frotaLista, clientes, usuariosAtivos, empresa, rotas6Meses, recentesCampo] = await Promise.all([
             Rota.countDocuments({ empresa: empresaId }),
             Colaborador.countDocuments({ empresa: empresaId }),
-            Frota.countDocuments({ empresa: empresaId }),
+            Frota.find({ empresa: empresaId }).select('propulsao quilometroPorLitro consumoKwhPorKm').lean(),
             Cliente.countDocuments({ empresa: empresaId }),
             Usuario.countDocuments({ empresa: empresaId, escopo: 'EMPRESA', ativo: { $ne: false } }),
             Empresa.findById(empresaId).lean(),
-            resumos({ empresa: empresaId, createdAt: { $gte: inicioDoMes() } }),
+            resumos({ empresa: empresaId, createdAt: { $gte: inicio6Meses } }),
             Rota.find({ empresa: empresaId, status: 'CONCLUIDA' })
                 .sort({ createdAt: -1 })
                 .limit(5)
                 .select('nome horizonte createdAt dias.dia dias.data dias.placa dias.modelo dias.statusExecucao dias.paradas.nome dias.paradas.tipoServico dias.paradas.statusExecucao dias.paradas.checkoutEm dias.paradas.motivoNaoAtendimento')
                 .lean(),
         ]);
+        const frota = frotaLista.length;
+        const mesAtualIso = ultimos6[ultimos6.length - 1].periodo;
+        const doMes = rotas6Meses.filter((r) => r.createdAt && r.createdAt.toISOString().slice(0, 7) === mesAtualIso);
         const mes = somar(doMes);
         const precoGasolina = Number(empresa?.tarifas?.gasolinaPorLitro ?? empresa?.tarifas?.combustivelPorLitro ?? 6.29);
+        const precoEnergia = Number(empresa?.tarifas?.energiaKwh ?? 0.89);
         const economiaEvReais = arredondar(doMes.reduce((t, r) => t + (r.resumo?.economiaEvReais ?? 0), 0), 2);
         // Cada 2,3 kg de CO2 evitado equivale a ~1 litro de combustível economizado pela otimização de rotas.
         const litrosEvitadosOtimizacao = (mes.reducaoCo2Kg ?? 0) / 2.3;
         const economiaCombustivelReais = arredondar(litrosEvitadosOtimizacao * precoGasolina, 2);
         const economiaTotalReais = arredondar(economiaCombustivelReais + economiaEvReais, 2);
+
+        // Série mensal dos últimos 6 meses para o gráfico do Dashboard Editorial
+        const porPeriodo = new Map(ultimos6.map((m) => [m.periodo, { periodo: m.periodo, rotulo: m.rotulo, economiaReais: 0, reducaoCo2Kg: 0, rotas: 0 }]));
+        for (const r of rotas6Meses) {
+            const per = r.createdAt?.toISOString().slice(0, 7);
+            const bucket = porPeriodo.get(per);
+            if (!bucket) continue;
+            const co2Red = Number(r.resumo?.reducaoCo2Kg ?? 0);
+            const econEv = Number(r.resumo?.economiaEvReais ?? 0);
+            const econComb = (co2Red / 2.3) * precoGasolina;
+            bucket.economiaReais = arredondar(bucket.economiaReais + econComb + econEv, 2);
+            bucket.reducaoCo2Kg = arredondar(bucket.reducaoCo2Kg + co2Red, 1);
+            bucket.rotas++;
+        }
+        const economiaMensal = [...porPeriodo.values()];
+        const econMesAnt = economiaMensal[economiaMensal.length - 2]?.economiaReais ?? 0;
+        const variacaoEconomiaPct = econMesAnt > 0
+            ? arredondar(((economiaTotalReais - econMesAnt) / econMesAnt) * 100, 1)
+            : (economiaTotalReais > 0 ? 100 : 0);
+
+        // Composição da frota (Elétricos × Híbridos × Combustão) + custo médio/km
+        let eletricos = 0;
+        let hibridos = 0;
+        let combustao = 0;
+        let somaCustoKm = 0;
+        for (const v of frotaLista) {
+            if (v.propulsao === 'ELETRICO') {
+                eletricos++;
+                somaCustoKm += (Number(v.consumoKwhPorKm) || 0.17) * precoEnergia;
+            } else if (v.propulsao === 'HIBRIDO') {
+                hibridos++;
+                somaCustoKm += precoGasolina / Math.max(1, Number(v.quilometroPorLitro) || 18);
+            } else {
+                combustao++;
+                somaCustoKm += precoGasolina / Math.max(1, Number(v.quilometroPorLitro) || 10);
+            }
+        }
+        const frotaComposicao = {
+            total: frota,
+            eletricos,
+            hibridos,
+            combustao,
+            pctEletricos: frota > 0 ? Math.round(((eletricos + hibridos) / frota) * 100) : 0,
+            custoMedioKmReais: frota > 0 ? arredondar(somaCustoKm / frota, 2) : 0,
+        };
 
         const agora = Date.now();
         const trialAteMs = empresa?.trialAte ? new Date(empresa.trialAte).getTime() : null;
@@ -121,9 +186,12 @@ class PainelService {
                 economiaCombustivelReais,
                 economiaEvReais,
                 economiaTotalReais,
+                variacaoEconomiaPct,
                 reducaoCo2Kg: arredondar(mes.reducaoCo2Kg, 1),
                 distanciaOtimizadaKm: arredondar(mes.distanciaKm, 1),
             },
+            economiaMensal,
+            frotaComposicao,
             onboarding: {
                 concluido: concluidosOnb === passosOnboarding.length,
                 progressoPct: Math.round((concluidosOnb / passosOnboarding.length) * 100),
