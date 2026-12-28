@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import * as L from 'leaflet';
 import { mensagemErro } from '../core/api';
+import { TipoVeiculo } from '../core/models';
+import { anguloDirecaoGraus, svgVeiculoTopDown } from '../shared/veiculo-3d';
 
 type EstadoTracking = 'AGENDADO' | 'EM_FILA' | 'A_CAMINHO' | 'NO_LOCAL' | 'CONCLUIDO' | 'NAO_ATENDIDO';
 
@@ -27,6 +29,7 @@ interface TrackingResposta {
   };
   equipe: {
     veiculo: string;
+    tipoVeiculo?: TipoVeiculo;
     membros: { nome: string; funcao: string }[];
   };
   fila: {
@@ -71,6 +74,14 @@ interface TrackingResposta {
 @Component({
   selector: 'app-acompanhar',
   imports: [DatePipe, FormsModule],
+  styles: [`
+    @keyframes optenPulseRing {
+      0% { transform: scale(0.75); opacity: 0.55; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .opten-pulse-ring { animation: optenPulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite; }
+  `],
   template: `
     <div class="min-h-screen bg-slate-50 text-slate-900">
       @if (carregando()) {
@@ -487,24 +498,35 @@ export class AcompanharPage implements OnInit, OnDestroy {
     this.camadaGrupo.clearLayers();
     const bounds: L.LatLngExpression[] = [];
     const cor = d.empresa.corPrimaria || '#10b981';
+    const corSec = d.empresa.corSecundaria || '#047857';
+    const tipoVeiculo = d.equipe.tipoVeiculo ?? 'CARRO';
 
-    // Pino do próprio cliente
+    // Pino do próprio cliente (estilo Opt.en com sombra e rótulo limpo)
     if (d.cliente.latitude !== null && d.cliente.longitude !== null) {
       const cliPt: L.LatLngExpression = [d.cliente.latitude, d.cliente.longitude];
       bounds.push(cliPt);
       const iconeCliente = L.divIcon({
         className: '',
-        html: `<div style="width:18px;height:18px;border-radius:9999px;background:#0f172a;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>`,
-        iconSize: [18, 18],
-        iconAnchor: [9, 9],
+        html: `<div style="width:24px;height:24px;border-radius:9999px;background:#0f172a;border:3px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,0.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:900;">●</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
       });
-      L.marker(cliPt, { icon: iconeCliente }).bindTooltip('Seu endereço', { permanent: true, direction: 'top', offset: [0, -10] }).addTo(this.camadaGrupo);
+      L.marker(cliPt, { icon: iconeCliente, zIndexOffset: 800 })
+        .bindTooltip('Seu endereço', { permanent: true, direction: 'bottom', offset: [0, 12] })
+        .addTo(this.camadaGrupo);
     }
 
-    // Posição da equipe: círculo aproximado (~900m) em EM_FILA | marcador exato + trajeto em A_CAMINHO
+    // Posição da equipe: círculo aproximado (~900m) + veículo 3D em EM_FILA | veículo 3D rotacionado + trajeto com casing em A_CAMINHO
     if (d.equipePosicao) {
-      const eqPt: L.LatLngExpression = [d.equipePosicao.lat, d.equipePosicao.lng];
+      const eqPt: [number, number] = [d.equipePosicao.lat, d.equipePosicao.lng];
       bounds.push(eqPt);
+
+      let rot = 0;
+      if (d.trajeto?.coordenadas && d.trajeto.coordenadas.length >= 2) {
+        rot = anguloDirecaoGraus(d.trajeto.coordenadas[0], d.trajeto.coordenadas[1]);
+      } else if (d.cliente.latitude !== null && d.cliente.longitude !== null) {
+        rot = anguloDirecaoGraus(eqPt, [d.cliente.latitude, d.cliente.longitude]);
+      }
 
       if (d.equipePosicao.aproximada) {
         const raio = d.equipePosicao.raioMetros ?? 900;
@@ -512,31 +534,32 @@ export class AcompanharPage implements OnInit, OnDestroy {
           radius: raio,
           color: cor,
           fillColor: cor,
-          fillOpacity: 0.18,
+          fillOpacity: 0.16,
           weight: 2,
           dashArray: '6 6',
         }).bindTooltip('Região aproximada da equipe', { direction: 'top' }).addTo(this.camadaGrupo);
-
-        const iconeAprox = L.divIcon({
-          className: '',
-          html: `<div style="width:28px;height:28px;border-radius:9999px;background:${cor};border:3px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:900;box-shadow:0 2px 10px rgba(0,0,0,0.28);">🚐</div>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-        });
-        L.marker(eqPt, { icon: iconeAprox }).addTo(this.camadaGrupo);
-      } else {
-        if (d.trajeto?.coordenadas?.length) {
-          L.polyline(d.trajeto.coordenadas, { color: cor, weight: 5, opacity: 0.9 }).addTo(this.camadaGrupo);
-          d.trajeto.coordenadas.forEach((pt) => bounds.push(pt));
-        }
-        const iconeEquipe = L.divIcon({
-          className: '',
-          html: `<div style="width:32px;height:32px;border-radius:9999px;background:${cor};border:3px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;box-shadow:0 3px 12px rgba(0,0,0,0.35);">🚐</div>`,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-        });
-        L.marker(eqPt, { icon: iconeEquipe }).bindTooltip('Equipe a caminho', { permanent: true, direction: 'top', offset: [0, -14] }).addTo(this.camadaGrupo);
+      } else if (d.trajeto?.coordenadas?.length) {
+        // Borda branca (casing) + linha principal na cor da empresa (mesmo padrão do Modo Campo)
+        L.polyline(d.trajeto.coordenadas, { color: '#ffffff', weight: 9, opacity: 0.9 }).addTo(this.camadaGrupo);
+        L.polyline(d.trajeto.coordenadas, { color: cor, weight: 5, opacity: 0.95 }).addTo(this.camadaGrupo);
+        d.trajeto.coordenadas.forEach((pt) => bounds.push(pt));
       }
+
+      const iconeVeiculo3d = L.divIcon({
+        className: '',
+        iconSize: [56, 56],
+        iconAnchor: [28, 28],
+        html: `<div style="position:relative;width:56px;height:56px;display:flex;align-items:center;justify-content:center">
+          <div class="opten-pulse-ring" style="position:absolute;inset:8px;border-radius:9999px;background:${cor};opacity:.35"></div>
+          <div style="position:relative;width:56px;height:56px;display:flex;align-items:center;justify-content:center;transform:rotate(${rot.toFixed(1)}deg);transition:transform .35s linear">
+            ${svgVeiculoTopDown(tipoVeiculo, cor, corSec)}
+          </div>
+        </div>`,
+      });
+
+      L.marker(eqPt, { icon: iconeVeiculo3d, zIndexOffset: 950 })
+        .bindTooltip(d.equipePosicao.aproximada ? 'Equipe na região' : 'Equipe a caminho', { permanent: true, direction: 'top', offset: [0, -24] })
+        .addTo(this.camadaGrupo);
     }
 
     if (bounds.length >= 2) {

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import ClienteTrackingToken from '../models/cliente-tracking-token.model.js';
 import Rota from '../models/rotas.model.js';
 import Empresa from '../models/empresas.model.js';
+import { inferirTipoVeiculo } from '../models/frota.model.js';
 import RoutingProviderService from './routing-provider.service.js';
 import { urlWhatsApp } from './exportacao-rota.service.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
@@ -256,6 +257,7 @@ export function montarEstadoTrackingCliente({
         },
         equipe: {
             veiculo: dia.modelo || 'Veículo da equipe',
+            tipoVeiculo: inferirTipoVeiculo(dia),
             membros: (dia.equipe ?? []).map((m) => ({
                 nome: primeiroNome(m.nome),
                 funcao: m.funcao || 'Técnico',
