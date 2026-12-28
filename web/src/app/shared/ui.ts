@@ -20,6 +20,23 @@ const formatarBr = (iso?: string | null) => {
   const p = parseIso(iso);
   return p ? `${pad2(p.dia)}/${pad2(p.mes + 1)}/${p.ano}` : '';
 };
+const parseIsoMes = (ym?: string | null): { ano: number; mes: number } | null => {
+  if (!ym || !/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null;
+  const [a, m] = ym.split('-').map(Number);
+  return { ano: a, mes: m - 1 };
+};
+const formatarMesBr = (ym?: string | null) => {
+  const p = parseIsoMes(ym);
+  return p ? `${pad2(p.mes + 1)}/${p.ano}` : '';
+};
+const parseMesBrParaIso = (texto: string): string | null => {
+  const m = texto.match(/^(0[1-9]|1[0-2])\/(\d{4})$/);
+  if (!m) return null;
+  const mes = Number(m[1]);
+  const ano = Number(m[2]);
+  if (ano < 1900 || ano > 2100) return null;
+  return `${ano}-${pad2(mes)}`;
+};
 const parseBrParaIso = (texto: string): string | null => {
   const m = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!m) return null;
@@ -58,17 +75,17 @@ const parseBrParaIso = (texto: string): string | null => {
       <input type="text"
              inputmode="numeric"
              autocomplete="off"
-             maxlength="10"
+             [attr.maxlength]="modo() === 'mes' ? 7 : 10"
              [id]="inputId()"
              [value]="textoInput()"
-             [placeholder]="placeholder()"
+             [placeholder]="placeholderEfetivo()"
              (focus)="abrirCalendario()"
              (input)="aoDigitar($event)"
              (blur)="aoSairDoCampo()"
              (keydown)="aoTeclar($event)"
              class="w-full min-w-0 bg-transparent text-xs font-semibold text-gray-800 outline-none placeholder:font-normal placeholder:text-gray-400 dark:text-white" />
 
-      @if (textoInput() || valor()) {
+      @if (permiteLimpar() && (textoInput() || valor())) {
         <button type="button"
                 aria-label="Limpar data"
                 (mousedown)="$event.preventDefault(); limpar($event)"
@@ -182,16 +199,21 @@ const parseBrParaIso = (texto: string): string | null => {
         <div class="mt-3 flex items-center justify-between border-t border-gray-100 pt-2.5 dark:border-gray-800">
           <button type="button" (click)="selecionarHoje()"
                   class="rounded-lg px-2.5 py-1 text-[11px] font-bold text-emerald-600 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30">
-            Hoje
+            {{ modo() === 'mes' ? 'Mês atual' : 'Hoje' }}
           </button>
           <div class="flex items-center gap-1">
-            @if (visao() !== 'dias') {
+            @if (modo() === 'data' && visao() !== 'dias') {
               <button type="button" (click)="visao.set('dias')"
                       class="rounded-lg px-2 py-1 text-[11px] font-semibold text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800">
                 Voltar aos dias
               </button>
+            } @else if (modo() === 'mes' && visao() === 'anos') {
+              <button type="button" (click)="visao.set('meses')"
+                      class="rounded-lg px-2 py-1 text-[11px] font-semibold text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800">
+                Voltar aos meses
+              </button>
             }
-            @if (valor() || textoInput()) {
+            @if (permiteLimpar() && (valor() || textoInput())) {
               <button type="button" (click)="limpar($event)"
                       class="rounded-lg px-2 py-1 text-[11px] font-bold text-gray-400 transition-colors hover:text-red-500">
                 Limpar
@@ -206,7 +228,9 @@ export class DatePickerPtBr {
   private hostEl = inject(ElementRef<HTMLElement>);
 
   valor = input<string>('');
-  placeholder = input('dd/mm/aaaa');
+  modo = input<'data' | 'mes'>('data');
+  permiteLimpar = input(true);
+  placeholder = input('');
   inputId = input('');
   min = input('');
   max = input('');
@@ -219,6 +243,7 @@ export class DatePickerPtBr {
   readonly anoAtual = this.hoje.getFullYear();
   readonly mesAtual = this.hoje.getMonth();
   readonly hojeIso = paraIso(this.anoAtual, this.mesAtual, this.hoje.getDate());
+  readonly mesAtualIso = `${this.anoAtual}-${pad2(this.mesAtual + 1)}`;
 
   aberto = signal(false);
   visao = signal<'dias' | 'meses' | 'anos'>('dias');
@@ -228,16 +253,17 @@ export class DatePickerPtBr {
   textoInput = signal('');
   dataInvalida = signal(false);
 
+  placeholderEfetivo = computed(() => this.placeholder() || (this.modo() === 'mes' ? 'mm/aaaa' : 'dd/mm/aaaa'));
   nomeMesVisivel = computed(() => MESES_COMPLETOS[this.mesVisivel()]);
-  anoSelecionado = computed(() => parseIso(this.valor())?.ano ?? null);
-  mesSelecionado = computed(() => parseIso(this.valor())?.mes ?? null);
+  anoSelecionado = computed(() => (this.modo() === 'mes' ? parseIsoMes(this.valor())?.ano : parseIso(this.valor())?.ano) ?? null);
+  mesSelecionado = computed(() => (this.modo() === 'mes' ? parseIsoMes(this.valor())?.mes : parseIso(this.valor())?.mes) ?? null);
 
   listaAnos = computed(() => Array.from({ length: 12 }, (_, i) => this.inicioBlocoAnos() + i));
 
   constructor() {
     effect(() => {
       const iso = this.valor();
-      this.textoInput.set(formatarBr(iso));
+      this.textoInput.set(this.modo() === 'mes' ? formatarMesBr(iso) : formatarBr(iso));
       this.dataInvalida.set(false);
     });
   }
@@ -289,11 +315,11 @@ export class DatePickerPtBr {
 
   abrirCalendario() {
     if (this.aberto()) return;
-    const p = parseIso(this.valor());
+    const p = this.modo() === 'mes' ? parseIsoMes(this.valor()) : parseIso(this.valor());
     this.anoVisivel.set(p?.ano ?? this.anoAtual);
     this.mesVisivel.set(p?.mes ?? this.mesAtual);
     this.inicioBlocoAnos.set((p?.ano ?? this.anoAtual) - 5);
-    this.visao.set('dias');
+    this.visao.set(this.modo() === 'mes' ? 'meses' : 'dias');
     this.aberto.set(true);
   }
 
@@ -317,6 +343,35 @@ export class DatePickerPtBr {
 
   aoDigitar(ev: Event) {
     const inputEl = ev.target as HTMLInputElement;
+    if (this.modo() === 'mes') {
+      const digitos = inputEl.value.replace(/\D/g, '').slice(0, 6);
+      const mascarado = digitos.length > 2 ? `${digitos.slice(0, 2)}/${digitos.slice(2)}` : digitos;
+      this.textoInput.set(mascarado);
+      inputEl.value = mascarado;
+
+      if (!digitos.length) {
+        this.dataInvalida.set(false);
+        if (this.permiteLimpar() && this.valor()) this.valorChange.emit('');
+        return;
+      }
+      if (digitos.length === 6) {
+        const ym = parseMesBrParaIso(mascarado);
+        if (ym) {
+          this.dataInvalida.set(false);
+          const p = parseIsoMes(ym)!;
+          this.anoVisivel.set(p.ano);
+          this.mesVisivel.set(p.mes);
+          this.visao.set('meses');
+          if (ym !== this.valor()) this.valorChange.emit(ym);
+        } else {
+          this.dataInvalida.set(true);
+        }
+      } else {
+        this.dataInvalida.set(false);
+      }
+      return;
+    }
+
     const digitos = inputEl.value.replace(/\D/g, '').slice(0, 8);
     let mascarado = digitos;
     if (digitos.length > 4) {
@@ -355,6 +410,21 @@ export class DatePickerPtBr {
 
   aoSairDoCampo() {
     const texto = this.textoInput().trim();
+    if (this.modo() === 'mes') {
+      if (!texto) {
+        this.dataInvalida.set(false);
+        if (this.permiteLimpar() && this.valor()) this.valorChange.emit('');
+        else this.textoInput.set(formatarMesBr(this.valor()));
+        return;
+      }
+      const ym = parseMesBrParaIso(texto);
+      if (!ym) {
+        this.textoInput.set(formatarMesBr(this.valor()));
+        this.dataInvalida.set(false);
+      }
+      return;
+    }
+
     if (!texto) {
       this.dataInvalida.set(false);
       if (this.valor()) this.valorChange.emit('');
@@ -407,6 +477,14 @@ export class DatePickerPtBr {
 
   escolherMes(mes: number) {
     this.mesVisivel.set(mes);
+    if (this.modo() === 'mes') {
+      const ym = `${this.anoVisivel()}-${pad2(mes + 1)}`;
+      this.textoInput.set(formatarMesBr(ym));
+      this.dataInvalida.set(false);
+      this.valorChange.emit(ym);
+      this.aberto.set(false);
+      return;
+    }
     this.visao.set('dias');
   }
 
@@ -418,6 +496,15 @@ export class DatePickerPtBr {
   }
 
   selecionarHoje() {
+    if (this.modo() === 'mes') {
+      this.anoVisivel.set(this.anoAtual);
+      this.mesVisivel.set(this.mesAtual);
+      this.textoInput.set(formatarMesBr(this.mesAtualIso));
+      this.dataInvalida.set(false);
+      this.valorChange.emit(this.mesAtualIso);
+      this.aberto.set(false);
+      return;
+    }
     const minIso = this.min();
     const maxIso = this.max();
     if ((minIso && this.hojeIso < minIso) || (maxIso && this.hojeIso > maxIso)) return;

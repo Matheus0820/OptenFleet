@@ -1,10 +1,9 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { mensagemErro } from '../core/api';
 import { AdminFaturamentoRelatorio } from '../core/models';
-import { Alerta } from '../shared/ui';
+import { Alerta, DatePickerPtBr } from '../shared/ui';
 
 interface FatiaDonut {
   rotulo: string;
@@ -38,16 +37,16 @@ function montarFatias(itens: { rotulo: string; valorReais: number; quantidade: n
 
 @Component({
   selector: 'app-admin-faturamento',
-  imports: [FormsModule, DecimalPipe, DatePipe, Alerta],
+  imports: [DecimalPipe, DatePipe, Alerta, DatePickerPtBr],
   template: `
     <div class="space-y-6">
       <!-- Barra de Competência + Exportações PDF / Excel -->
       <div class="card flex flex-wrap items-end justify-between gap-4 p-5">
         <div class="flex flex-wrap items-end gap-3">
-          <div>
+          <div class="w-44">
             <label class="label" for="mesFat">Mês de competência</label>
-            <input id="mesFat" type="month" class="input w-48!" name="mesFat"
-                   [ngModel]="mesSelecionado()" (ngModelChange)="aoMudarMes($event)" />
+            <app-date-picker inputId="mesFat" modo="mes" [permiteLimpar]="false"
+                             [valor]="mesSelecionado()" (valorChange)="aoMudarMes($event)" />
           </div>
           <button type="button" (click)="irParaMesOffset(0)"
                   class="rounded-xl border border-gray-200 px-3 py-2.5 text-xs font-bold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
