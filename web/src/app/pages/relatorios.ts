@@ -113,6 +113,95 @@ type FormatoRel = 'PDF' | 'XLSX';
         </div>
       </div>
 
+      <!-- Gráficos Comparativos (Emissões & Custos) -->
+      @if (mesesGrafico().length) {
+        <div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- Gráfico 1: CO₂ Emitido × CO₂ Evitado -->
+          <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/90">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-semibold text-slate-900 dark:text-white">CO₂ Emitido × CO₂ Evitado</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Comparativo mensal em kg de CO₂</p>
+              </div>
+              <div class="flex items-center gap-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-slate-400 dark:bg-slate-500"></span>Emitido</span>
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Evitado</span>
+              </div>
+            </div>
+
+            <div class="flex h-44 items-end gap-3 border-b border-slate-100 px-2 pb-2 pt-4 dark:border-slate-800">
+              @for (m of mesesGrafico(); track m.periodo) {
+                <div class="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                  <div class="flex h-full w-full max-w-[72px] items-end justify-center gap-1.5">
+                    <div class="flex h-full flex-1 flex-col items-center justify-end">
+                      <span class="mb-1 text-[10px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">{{ m.co2Kg | number: '1.0-1' }}</span>
+                      <div class="w-full rounded-t-md bg-slate-300 transition-all dark:bg-slate-600"
+                           [style.height.%]="m.pctCo2"
+                           [style.min-height.px]="m.co2Kg > 0 ? 6 : 3"
+                           [title]="'CO₂ emitido: ' + m.co2Kg + ' kg'"></div>
+                    </div>
+                    <div class="flex h-full flex-1 flex-col items-center justify-end">
+                      <span class="mb-1 text-[10px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{{ m.reducaoCo2Kg | number: '1.0-1' }}</span>
+                      <div class="w-full rounded-t-md bg-emerald-500 transition-all"
+                           [style.height.%]="m.pctEvitado"
+                           [style.min-height.px]="m.reducaoCo2Kg > 0 ? 6 : 3"
+                           [title]="'CO₂ evitado: ' + m.reducaoCo2Kg + ' kg'"></div>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+            <div class="mt-2 flex gap-3 px-2">
+              @for (m of mesesGrafico(); track m.periodo) {
+                <div class="flex-1 text-center text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{{ m.rotulo }}</div>
+              }
+            </div>
+          </div>
+
+          <!-- Gráfico 2: Distância (km) × Custo de Combustível -->
+          <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/90">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Distância × Custo de Combustível</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Km rodados frente ao gasto estimado por mês</p>
+              </div>
+              <div class="flex items-center gap-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-blue-500"></span>Distância (km)</span>
+                <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-amber-500"></span>Custo (R$)</span>
+              </div>
+            </div>
+
+            <div class="flex h-44 items-end gap-3 border-b border-slate-100 px-2 pb-2 pt-4 dark:border-slate-800">
+              @for (m of mesesGrafico(); track m.periodo) {
+                <div class="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                  <div class="flex h-full w-full max-w-[72px] items-end justify-center gap-1.5">
+                    <div class="flex h-full flex-1 flex-col items-center justify-end">
+                      <span class="mb-1 text-[10px] font-semibold tabular-nums text-blue-600 dark:text-blue-400">{{ m.distanciaKm | number: '1.0-1' }}</span>
+                      <div class="w-full rounded-t-md bg-blue-500/85 transition-all"
+                           [style.height.%]="m.pctDist"
+                           [style.min-height.px]="m.distanciaKm > 0 ? 6 : 3"
+                           [title]="'Distância: ' + m.distanciaKm + ' km'"></div>
+                    </div>
+                    <div class="flex h-full flex-1 flex-col items-center justify-end">
+                      <span class="mb-1 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-400">{{ m.custoComb | number: '1.0-0' }}</span>
+                      <div class="w-full rounded-t-md bg-amber-400 transition-all dark:bg-amber-500"
+                           [style.height.%]="m.pctCusto"
+                           [style.min-height.px]="m.custoComb > 0 ? 6 : 3"
+                           [title]="'Combustível est.: R$ ' + m.custoComb.toFixed(2)"></div>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+            <div class="mt-2 flex gap-3 px-2">
+              @for (m of mesesGrafico(); track m.periodo) {
+                <div class="flex-1 text-center text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{{ m.rotulo }}</div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
       <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/90">
         <table class="w-full min-w-[640px] text-left text-sm">
           <thead class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
@@ -161,6 +250,74 @@ type FormatoRel = 'PDF' | 'XLSX';
           <p class="mt-0.5 text-[11px] text-emerald-700/80 dark:text-emerald-400">Tempo alocado em campo</p>
         </div>
       </div>
+
+      <!-- Gráficos Comparativos (Equipe & Jornada) -->
+      @if (q.detalhe.length) {
+        <div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- Gráfico 3: Distribuição da Equipe por Função (Donut SVG) -->
+          <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/90">
+            <div class="mb-4">
+              <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Distribuição da Equipe por Função</h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Proporção de colaboradores e horas semanais por cargo</p>
+            </div>
+            <div class="flex flex-col items-center gap-5 sm:flex-row">
+              <div class="relative h-36 w-36 shrink-0">
+                <svg viewBox="0 0 120 120" class="h-full w-full -rotate-90" aria-label="Gráfico de distribuição por função">
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-width="14" class="text-slate-100 dark:text-slate-800" />
+                  @for (seg of donutFuncoes(); track seg.funcao) {
+                    <circle cx="60" cy="60" r="46" fill="none" [attr.stroke]="seg.cor" stroke-width="14"
+                            [attr.stroke-dasharray]="seg.dashArray" [attr.stroke-dashoffset]="seg.dashOffset"
+                            stroke-linecap="butt" />
+                  }
+                </svg>
+                <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span class="text-xl font-bold tabular-nums text-slate-900 dark:text-white">{{ q.colaboradores }}</span>
+                  <span class="text-[10px] font-medium text-slate-400">membros</span>
+                </div>
+              </div>
+              <div class="w-full flex-1 space-y-2 text-xs">
+                @for (seg of donutFuncoes(); track seg.funcao) {
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="h-2.5 w-2.5 shrink-0 rounded-full" [style.backgroundColor]="seg.cor"></span>
+                      <span class="truncate font-medium text-slate-700 dark:text-slate-200">{{ seg.funcao }}</span>
+                    </div>
+                    <span class="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                      <strong class="text-slate-900 dark:text-white">{{ seg.qtd }}</strong> ({{ seg.pct }}%) · {{ seg.horas }}h
+                    </span>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+
+          <!-- Gráfico 4: Comparativo de Carga Semanal por Colaborador -->
+          <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/90">
+            <div class="mb-4 flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Carga Semanal por Colaborador</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Comparativo frente à referência de 44h semanais</p>
+              </div>
+              <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">Ref. 44h</span>
+            </div>
+            <div class="space-y-3">
+              @for (d of q.detalhe; track d.nome + d.jornada) {
+                <div>
+                  <div class="mb-1 flex items-center justify-between text-xs">
+                    <span class="truncate font-medium text-slate-700 dark:text-slate-200">{{ d.nome }} <span class="text-[11px] text-slate-400">· {{ d.funcao }}</span></span>
+                    <span class="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">{{ d.cargaSemanalHoras }} h</span>
+                  </div>
+                  <div class="relative h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div class="h-full rounded-full transition-all"
+                         [class]="d.cargaSemanalHoras >= 40 ? 'bg-emerald-500' : 'bg-blue-500'"
+                         [style.width.%]="Math.min(100, (d.cargaSemanalHoras / 44) * 100)"></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
 
       <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/90">
         <table class="w-full min-w-[560px] text-left text-sm">
@@ -261,11 +418,62 @@ export class Relatorios {
   ultimoEmitido = signal<{ codigo: string; hashSha256: string; formato: FormatoRel } | null>(null);
   erro = signal('');
 
+  Math = Math;
   precoLitro = computed(() => this.auth.empresa()?.tarifas?.combustivelPorLitro ?? 6.19);
   custoCombustivel = computed(() => {
     const meses = this.em()?.meses ?? [];
     const litros = meses.reduce((t, m) => t + (m.litros ?? 0), 0);
     return litros * this.precoLitro();
+  });
+
+  mesesGrafico = computed(() => {
+    const meses = (this.em()?.meses ?? []).slice(0, 6).reverse();
+    const preco = this.precoLitro();
+    const maxCo2 = Math.max(1, ...meses.flatMap((m) => [m.co2Kg ?? 0, m.reducaoCo2Kg ?? 0]));
+    const maxDist = Math.max(1, ...meses.map((m) => m.distanciaKm ?? 0));
+    const custos = meses.map((m) => (m.litros ?? 0) * preco);
+    const maxCusto = Math.max(1, ...custos);
+    return meses.map((m, i) => {
+      const [ano, mes] = (m.periodo || '').split('-');
+      const custoComb = custos[i];
+      return {
+        periodo: m.periodo,
+        rotulo: mes && ano ? `${mes}/${ano.slice(2)}` : m.periodo,
+        co2Kg: m.co2Kg ?? 0,
+        reducaoCo2Kg: m.reducaoCo2Kg ?? 0,
+        distanciaKm: m.distanciaKm ?? 0,
+        custoComb,
+        pctCo2: Math.round(((m.co2Kg ?? 0) / maxCo2) * 86),
+        pctEvitado: Math.round(((m.reducaoCo2Kg ?? 0) / maxCo2) * 86),
+        pctDist: Math.round(((m.distanciaKm ?? 0) / maxDist) * 86),
+        pctCusto: Math.round((custoComb / maxCusto) * 86),
+      };
+    });
+  });
+
+  donutFuncoes = computed(() => {
+    const porFuncao = this.eq()?.porFuncao ?? {};
+    const entradas = Object.entries(porFuncao);
+    const total = entradas.reduce((s, [, v]) => s + (v.colaboradores ?? 0), 0) || 1;
+    const cores = ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899'];
+    const circ = 2 * Math.PI * 46;
+    let acumulado = 0;
+    return entradas.map(([funcao, v], idx) => {
+      const qtd = v.colaboradores ?? 0;
+      const frac = qtd / total;
+      const len = frac * circ;
+      const offset = -acumulado;
+      acumulado += len;
+      return {
+        funcao,
+        qtd,
+        horas: v.horasSemanais ?? 0,
+        pct: Math.round(frac * 100),
+        cor: cores[idx % cores.length],
+        dashArray: `${len.toFixed(1)} ${(circ - len).toFixed(1)}`,
+        dashOffset: offset.toFixed(1),
+      };
+    });
   });
 
   constructor() {
