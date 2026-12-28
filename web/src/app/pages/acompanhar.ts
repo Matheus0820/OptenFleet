@@ -212,7 +212,17 @@ interface TrackingResposta {
                 </div>
               </div>
 
-              <div #mapaEl class="h-72 w-full border-t border-slate-100"></div>
+              <div class="relative border-t border-slate-100">
+                <div #mapaEl class="opten-map h-72 w-full"
+                     [class.opten-map-esmeralda]="estiloMapa() === 'esmeralda'"
+                     [class.opten-map-midnight]="estiloMapa() === 'midnight'"
+                     [class.opten-map-ruas]="estiloMapa() === 'ruas'"></div>
+                <div class="absolute right-3 top-3 z-[450] inline-flex rounded-xl border border-slate-200/80 bg-white/90 p-0.5 text-[10px] font-bold shadow-sm backdrop-blur">
+                  <button type="button" (click)="estiloMapa.set('esmeralda')" class="rounded-lg px-2 py-1 transition" [class]="estiloMapa() === 'esmeralda' ? 'bg-emerald-600 text-white' : 'text-slate-600'">Esmeralda</button>
+                  <button type="button" (click)="estiloMapa.set('midnight')" class="rounded-lg px-2 py-1 transition" [class]="estiloMapa() === 'midnight' ? 'bg-slate-900 text-white' : 'text-slate-600'">Midnight</button>
+                  <button type="button" (click)="estiloMapa.set('ruas')" class="rounded-lg px-2 py-1 transition" [class]="estiloMapa() === 'ruas' ? 'bg-slate-800 text-white' : 'text-slate-600'">Ruas</button>
+                </div>
+              </div>
             </section>
           }
 
@@ -243,7 +253,17 @@ interface TrackingResposta {
                 </div>
               </div>
 
-              <div #mapaEl class="h-80 w-full border-t border-slate-100"></div>
+              <div class="relative border-t border-slate-100">
+                <div #mapaEl class="opten-map h-80 w-full"
+                     [class.opten-map-esmeralda]="estiloMapa() === 'esmeralda'"
+                     [class.opten-map-midnight]="estiloMapa() === 'midnight'"
+                     [class.opten-map-ruas]="estiloMapa() === 'ruas'"></div>
+                <div class="absolute right-3 top-3 z-[450] inline-flex rounded-xl border border-slate-200/80 bg-white/90 p-0.5 text-[10px] font-bold shadow-sm backdrop-blur">
+                  <button type="button" (click)="estiloMapa.set('esmeralda')" class="rounded-lg px-2 py-1 transition" [class]="estiloMapa() === 'esmeralda' ? 'bg-emerald-600 text-white' : 'text-slate-600'">Esmeralda</button>
+                  <button type="button" (click)="estiloMapa.set('midnight')" class="rounded-lg px-2 py-1 transition" [class]="estiloMapa() === 'midnight' ? 'bg-slate-900 text-white' : 'text-slate-600'">Midnight</button>
+                  <button type="button" (click)="estiloMapa.set('ruas')" class="rounded-lg px-2 py-1 transition" [class]="estiloMapa() === 'ruas' ? 'bg-slate-800 text-white' : 'text-slate-600'">Ruas</button>
+                </div>
+              </div>
             </section>
           }
 
@@ -387,6 +407,7 @@ export class AcompanharPage implements OnInit, OnDestroy {
   erro = signal('');
   dados = signal<TrackingResposta | null>(null);
   avisoTransicao = signal('');
+  estiloMapa = signal<'esmeralda' | 'midnight' | 'ruas'>('esmeralda');
 
   notaSelecionada = signal(0);
   comentarioAvaliacao = '';
