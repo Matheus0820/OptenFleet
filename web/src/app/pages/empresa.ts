@@ -224,11 +224,11 @@ const PALETAS = [
               <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
                 <div>
                   <label class="label" for="corP">Cor primária</label>
-                  <app-color-picker inputId="corP" [valor]="f.corPrimaria" (valorChange)="f.corPrimaria = $event; atualizarPreview()" />
+                  <app-color-picker inputId="corP" rotulo="Cor primária" [valor]="f.corPrimaria" (valorChange)="f.corPrimaria = $event; atualizarPreview()" />
                 </div>
                 <div>
                   <label class="label" for="corS">Cor secundária (destaque/hover)</label>
-                  <app-color-picker inputId="corS" [valor]="f.corSecundaria" (valorChange)="f.corSecundaria = $event; atualizarPreview()" />
+                  <app-color-picker inputId="corS" rotulo="Cor secundária" [valor]="f.corSecundaria" (valorChange)="f.corSecundaria = $event; atualizarPreview()" />
                 </div>
                 <div>
                   <label class="label" for="modo">Modo padrão</label>
