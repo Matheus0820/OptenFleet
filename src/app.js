@@ -67,7 +67,7 @@ const helmetSpa = helmet({
 const helmetSwagger = helmet({ contentSecurityPolicy: false });
 
 app.use((req, res, next) => {
-    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(self), microphone=()');
     return req.path.startsWith('/api-docs') ? helmetSwagger(req, res, next) : helmetSpa(req, res, next);
 });
 

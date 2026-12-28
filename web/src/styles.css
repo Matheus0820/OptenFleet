@@ -38,21 +38,27 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
-/* Estilo cartográfico personalizado Opt.en Fleet (White-Label + Clean/Dark) */
+/* Estilo cartográfico assinatura Opt.en Fleet (Esmeralda / Midnight / Ruas) */
 .opten-map {
-  background-color: #eef2f6;
+  background-color: #edf7f2;
   font-family: 'Inter', system-ui, sans-serif;
 }
-.opten-map-clean .leaflet-tile-pane {
-  filter: grayscale(42%) saturate(78%) contrast(1.04) brightness(1.03);
+.opten-map-esmeralda {
+  background-color: #edf7f2;
+}
+.opten-map-esmeralda .leaflet-tile-pane {
+  filter: sepia(16%) hue-rotate(106deg) saturate(84%) contrast(1.04) brightness(1.03);
   transition: filter .25s ease;
 }
-.opten-map-dark {
-  background-color: #0f172a;
+.opten-map-midnight {
+  background-color: #07151a;
 }
-.opten-map-dark .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(94%) saturate(65%);
+.opten-map-midnight .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(155deg) brightness(86%) contrast(103%) saturate(85%);
   transition: filter .25s ease;
+}
+.opten-map-ruas {
+  background-color: #f2efe9;
 }
 .opten-map-ruas .leaflet-tile-pane {
   filter: none;
@@ -75,17 +81,17 @@ dialog::backdrop {
   color: #64748b;
   padding: 2px 7px;
 }
-.opten-map-dark .leaflet-control-attribution {
-  background: rgba(15, 23, 42, .82) !important;
+.opten-map-midnight .leaflet-control-attribution {
+  background: rgba(7, 21, 26, .84) !important;
   color: #94a3b8;
 }
-.opten-map-dark .leaflet-control-attribution a {
-  color: #cbd5e1;
+.opten-map-midnight .leaflet-control-attribution a {
+  color: #6ee7b7;
 }
 @keyframes optenPulseRing {
-  0% { transform: scale(0.95); opacity: 0.75; }
-  70% { transform: scale(1.48); opacity: 0; }
-  100% { transform: scale(1.48); opacity: 0; }
+  0% { transform: scale(0.9); opacity: 0.78; }
+  70% { transform: scale(1.65); opacity: 0; }
+  100% { transform: scale(1.65); opacity: 0; }
 }
 .opten-pulse-ring {
   animation: optenPulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;

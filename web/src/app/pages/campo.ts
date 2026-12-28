@@ -6,210 +6,514 @@ import { ActivatedRoute } from '@angular/router';
 import * as L from 'leaflet';
 import { mensagemErro } from '../core/api';
 import { DriverParada, DriverRoteiroResposta } from '../core/models';
-import { Alerta, Modal } from '../shared/ui';
+import { Modal } from '../shared/ui';
+
+type EstiloMapaCampo = 'esmeralda' | 'midnight' | 'ruas';
+
+interface PosicaoGps {
+  lat: number;
+  lng: number;
+  precisaoM: number;
+  heading: number | null;
+}
+
+interface GeometriaCampo {
+  fonte: string;
+  coordenadas: [number, number][];
+}
+
+function escaparHtml(txt: string) {
+  return String(txt ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function distanciaMetros(a: [number, number], b: [number, number]) {
+  const R = 6371000;
+  const p1 = (a[0] * Math.PI) / 180;
+  const p2 = (b[0] * Math.PI) / 180;
+  const dp = ((b[0] - a[0]) * Math.PI) / 180;
+  const dl = ((b[1] - a[1]) * Math.PI) / 180;
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function anguloDirecaoGraus(a: [number, number], b: [number, number]) {
+  const latMid = ((a[0] + b[0]) / 2) * (Math.PI / 180);
+  const dx = (b[1] - a[1]) * Math.cos(latMid);
+  const dy = b[0] - a[0];
+  return (Math.atan2(dx, dy) * 180) / Math.PI;
+}
+
+function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; angulo: number }[] {
+  if (coords.length < 2) return [];
+  const acum: number[] = [0];
+  for (let i = 1; i < coords.length; i++) {
+    acum.push(acum[i - 1] + distanciaMetros(coords[i - 1], coords[i]));
+  }
+  const total = acum[acum.length - 1];
+  if (total < 120) return [];
+
+  const qtd = Math.max(4, Math.min(14, Math.round(total / 850)));
+  const passo = total / (qtd + 1);
+  const setas: { pos: [number, number]; angulo: number }[] = [];
+  let seg = 1;
+  for (let k = 1; k <= qtd; k++) {
+    const alvo = passo * k;
+    while (seg < acum.length - 1 && acum[seg] < alvo) seg++;
+    const d0 = acum[seg - 1];
+    const d1 = acum[seg];
+    const t = d1 > d0 ? (alvo - d0) / (d1 - d0) : 0;
+    const a = coords[seg - 1];
+    const b = coords[seg];
+    setas.push({
+      pos: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+      angulo: anguloDirecaoGraus(a, b),
+    });
+  }
+  return setas;
+}
 
 @Component({
   selector: 'app-campo',
-  imports: [FormsModule, DecimalPipe, Alerta, Modal],
+  imports: [FormsModule, DecimalPipe, Modal],
   template: `
-    <div class="min-h-screen bg-gray-50 pb-14 text-gray-800 dark:bg-gray-950 dark:text-gray-100">
-      @if (carregando()) {
-        <div class="mx-auto max-w-lg px-4 py-16 text-center">
-          <div class="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent"></div>
-          <p class="text-sm font-bold text-gray-500">Carregando seu roteiro de campo…</p>
+    @if (carregando()) {
+      <div class="flex min-h-dvh items-center justify-center bg-[#edf7f2] px-4 text-gray-800 dark:bg-[#07151a] dark:text-gray-100">
+        <div class="text-center">
+          <div class="mx-auto mb-4 h-11 w-11 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent"></div>
+          <p class="text-sm font-black">Carregando navegação de campo…</p>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Preparando mapa Opt.en e traçado viário real</p>
         </div>
-      } @else if (erro() && !dados()) {
-        <div class="mx-auto max-w-lg px-4 py-16">
-          <div class="card rounded-3xl p-8 text-center">
-            <h1 class="text-lg font-black text-gray-900 dark:text-white">Link indisponível</h1>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ erro() }}</p>
-            <p class="mt-4 text-xs text-gray-400">Solicite ao gestor da sua empresa um novo link de roteiro.</p>
+      </div>
+    } @else if (erro() && !dados()) {
+      <div class="flex min-h-dvh items-center justify-center bg-gray-50 px-4 dark:bg-gray-950">
+        <div class="card w-full max-w-md rounded-3xl p-8 text-center">
+          <div class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
           </div>
+          <h1 class="text-lg font-black text-gray-900 dark:text-white">Link indisponível</h1>
+          <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ erro() }}</p>
+          <p class="mt-4 text-xs text-gray-400">Solicite ao gestor da sua empresa um novo link de roteiro.</p>
         </div>
-      } @else if (dados(); as r) {
-        <!-- CABEÇALHO WHITE-LABEL MOBILE-FIRST -->
-        <header class="sticky top-0 z-30 shadow-sm" [style.backgroundColor]="r.empresa.corPrimaria">
-          <div class="mx-auto flex max-w-lg items-center justify-between gap-3 px-4 py-3.5 text-white">
-            <div class="flex min-w-0 items-center gap-3">
-              @if (r.empresa.logoUrl) {
-                <img [src]="r.empresa.logoUrl" [alt]="r.empresa.nomeFantasia" class="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1" />
-              } @else {
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 text-base font-black">
-                  {{ r.empresa.nomeFantasia.charAt(0).toUpperCase() }}
+      </div>
+    } @else if (dados(); as r) {
+      <!-- MODO CAMPO TELA CHEIA (OPÇÃO A — IMERSIVO ESTILO WAZE) -->
+      <div class="relative h-dvh w-screen overflow-hidden select-none"
+           [class]="ehMidnight() ? 'bg-[#07151a] text-white' : 'bg-[#edf7f2] text-slate-900'">
+
+        <!-- MAPA 100% TELA CHEIA -->
+        <div #mapaCampoEl
+             class="opten-map absolute inset-0 h-full w-full"
+             [class.opten-map-esmeralda]="estiloMapa() === 'esmeralda'"
+             [class.opten-map-midnight]="estiloMapa() === 'midnight'"
+             [class.opten-map-ruas]="estiloMapa() === 'ruas'"
+             style="z-index: 1"></div>
+
+        <!-- HUD SUPERIOR FLUTUANTE -->
+        <header class="pointer-events-none absolute top-3 right-3 left-3 z-[450] mx-auto flex max-w-xl items-start justify-between gap-2">
+          <!-- Pill Esquerda: Marca + Progresso -->
+          <div class="pointer-events-auto flex min-w-0 items-center gap-2.5 overflow-hidden rounded-2xl border px-3 py-2 shadow-lg backdrop-blur-md transition-colors"
+               [class]="ehMidnight() ? 'border-emerald-900/70 bg-slate-950/88 text-white' : 'border-white/80 bg-white/92 text-slate-900'">
+            @if (r.empresa.logoUrl) {
+              <img [src]="r.empresa.logoUrl" [alt]="r.empresa.nomeFantasia" class="h-8 w-8 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-xs" />
+            } @else {
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-black text-white shadow-xs"
+                    [style.backgroundColor]="r.empresa.corPrimaria">
+                {{ r.empresa.nomeFantasia.charAt(0).toUpperCase() }}
+              </span>
+            }
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <p class="truncate text-xs font-black leading-tight">{{ r.empresa.nomeFantasia }}</p>
+                <span class="hidden rounded-md px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider sm:inline-block"
+                      [class]="ehMidnight() ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700'">
+                  Opt.en
                 </span>
-              }
-              <div class="min-w-0">
-                <p class="truncate text-sm font-black leading-tight">{{ r.empresa.nomeFantasia }}</p>
-                <p class="truncate text-[11px] opacity-90">{{ r.rota.nome }} · Dia {{ r.dia.dia }} ({{ formatarDataBr(r.dia.data) }})</p>
+              </div>
+              <div class="mt-0.5 flex items-center gap-2 text-[11px] font-bold"
+                   [class]="ehMidnight() ? 'text-emerald-300' : 'text-emerald-700'">
+                <span>Dia {{ r.dia.dia }}</span>
+                <span class="opacity-40">·</span>
+                <span>{{ r.progresso.finalizadas }}/{{ r.progresso.total }} paradas</span>
+              </div>
+              <div class="mt-1 h-1 w-28 overflow-hidden rounded-full sm:w-36"
+                   [class]="ehMidnight() ? 'bg-slate-800' : 'bg-emerald-100'">
+                <div class="h-full rounded-full transition-all duration-300"
+                     [style.backgroundColor]="r.empresa.corPrimaria"
+                     [style.width.%]="r.progresso.pct"></div>
               </div>
             </div>
-            <span class="shrink-0 rounded-full bg-black/20 px-3 py-1 text-[11px] font-black">
-              {{ r.progresso.finalizadas }}/{{ r.progresso.total }}
-            </span>
           </div>
-          <!-- Barra de progresso fina -->
-          <div class="h-1.5 w-full bg-black/15">
-            <div class="h-full bg-white transition-all duration-300" [style.width.%]="r.progresso.pct"></div>
-          </div>
+
+          <!-- Pill Direita: Status GPS Ao Vivo -->
+          <button type="button" (click)="acionarGps()"
+                  class="pointer-events-auto flex shrink-0 items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-extrabold shadow-lg backdrop-blur-md transition active:scale-95"
+                  [class]="ehMidnight() ? 'border-emerald-900/70 bg-slate-950/90 text-white' : 'border-slate-800/15 bg-slate-900/90 text-white'">
+            @if (gpsStatus() === 'ativo') {
+              <span class="relative flex h-2.5 w-2.5">
+                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+              </span>
+              <span>GPS</span>
+              @if (gpsPos(); as gp) {
+                <span class="text-[10px] font-semibold text-emerald-300">±{{ gp.precisaoM }}m</span>
+              }
+            } @else if (gpsStatus() === 'iniciando') {
+              <span class="h-2.5 w-2.5 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent"></span>
+              <span>GPS…</span>
+            } @else {
+              <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
+              <span>Ativar GPS</span>
+            }
+          </button>
         </header>
 
-        <div class="mx-auto max-w-lg space-y-4 px-4 pt-4">
+        <!-- AVISOS FLUTUANTES (Toast / Offline / Erro / Tema) -->
+        <div class="pointer-events-none absolute top-20 right-3 left-3 z-[440] mx-auto flex max-w-md flex-col items-center gap-1.5">
           @if (offlineAviso()) {
-            <app-alerta tipo="aviso" texto="Sem conexão no momento — exibindo a lista ordenada salva em cache local." />
+            <div class="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-amber-500 px-3.5 py-1.5 text-[11px] font-extrabold text-white shadow-lg">
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+              Sem conexão · exibindo cache local
+            </div>
           }
-          <app-alerta [texto]="erro()" />
-          <app-alerta [texto]="sucesso()" tipo="aviso" />
+          @if (erro()) {
+            <div class="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg">
+              <span>{{ erro() }}</span>
+              <button type="button" (click)="erro.set('')" class="ml-1 opacity-80 hover:opacity-100">✕</button>
+            </div>
+          }
+          @if (sucesso()) {
+            <div class="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-extrabold text-white shadow-lg">
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              {{ sucesso() }}
+            </div>
+          }
+          @if (avisoTema()) {
+            <div class="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 px-3.5 py-1 text-[11px] font-extrabold text-emerald-300 shadow-lg backdrop-blur-md">
+              Mapa: {{ rotuloTema(estiloMapa()) }}
+            </div>
+          }
+        </div>
 
-          <!-- MINI-MAPA INTERATIVO -->
-          <div class="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <div class="relative">
-              <div #mapaCampoEl class="opten-map h-56 w-full"
-                   [class.opten-map-clean]="!modoEscuroAtivo()"
-                   [class.opten-map-dark]="modoEscuroAtivo()"
-                   style="z-index: 1"></div>
-              <div class="pointer-events-none absolute top-2.5 left-2.5 z-[400] inline-flex items-center gap-1.5 rounded-xl bg-white/92 px-2.5 py-1 text-[10px] font-black text-gray-800 shadow-sm backdrop-blur-md dark:bg-gray-900/92 dark:text-white">
+        <!-- BARRA FLUTUANTE DIREITA (FABs COM ÍCONES + LABELS) -->
+        <aside class="absolute top-24 right-3 z-[450] flex flex-col items-end gap-2">
+          <!-- Seguir GPS -->
+          <button type="button" (click)="acionarGps()" title="Centralizar e seguir minha localização GPS"
+                  class="flex h-11 w-11 flex-col items-center justify-center rounded-2xl border shadow-lg backdrop-blur-md transition active:scale-95"
+                  [style.backgroundColor]="seguindoGps() && gpsStatus() === 'ativo' ? r.empresa.corPrimaria : ''"
+                  [class]="seguindoGps() && gpsStatus() === 'ativo'
+                    ? 'border-white/40 text-white'
+                    : (ehMidnight() ? 'border-emerald-900/70 bg-slate-950/90 text-emerald-300' : 'border-white/80 bg-white/94 text-slate-700')">
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+            <span class="mt-0.5 text-[8px] font-black uppercase leading-none">GPS</span>
+          </button>
+
+          <!-- Alternar Tema Opt.en -->
+          <button type="button" (click)="alternarTemaMapa()" [title]="'Tema atual: ' + rotuloTema(estiloMapa())"
+                  class="flex h-11 w-11 flex-col items-center justify-center rounded-2xl border shadow-lg backdrop-blur-md transition active:scale-95"
+                  [class]="ehMidnight() ? 'border-emerald-900/70 bg-slate-950/90 text-emerald-300' : 'border-white/80 bg-white/94 text-slate-700'">
+            @if (ehMidnight()) {
+              <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            } @else {
+              <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            }
+            <span class="mt-0.5 text-[8px] font-black uppercase leading-none">Tema</span>
+          </button>
+
+          <!-- Enquadrar Rota -->
+          <button type="button" (click)="enquadrarRota()" title="Visualizar rota inteira"
+                  class="flex h-11 w-11 flex-col items-center justify-center rounded-2xl border shadow-lg backdrop-blur-md transition active:scale-95"
+                  [class]="ehMidnight() ? 'border-emerald-900/70 bg-slate-950/90 text-slate-200' : 'border-white/80 bg-white/94 text-slate-700'">
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+            <span class="mt-0.5 text-[8px] font-black uppercase leading-none">Rota</span>
+          </button>
+
+          <!-- Abrir Fila de Paradas -->
+          <button type="button" (click)="filaAberta.set(true)" title="Ver lista completa de paradas"
+                  class="relative flex h-11 w-11 flex-col items-center justify-center rounded-2xl border shadow-lg backdrop-blur-md transition active:scale-95"
+                  [class]="ehMidnight() ? 'border-emerald-900/70 bg-slate-950/90 text-slate-200' : 'border-white/80 bg-white/94 text-slate-700'">
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>
+            <span class="mt-0.5 text-[8px] font-black uppercase leading-none">Fila</span>
+            <span class="absolute -top-1.5 -left-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[9px] font-black text-white shadow"
+                  [style.backgroundColor]="r.empresa.corPrimaria">
+              {{ r.progresso.total }}
+            </span>
+          </button>
+        </aside>
+
+        <!-- BOTTOM SHEET FLUTUANTE (OPÇÃO A) -->
+        <section class="pointer-events-none absolute right-2.5 bottom-3 left-2.5 z-[460] mx-auto max-w-lg">
+          <div class="pointer-events-auto rounded-[28px] border shadow-2xl backdrop-blur-xl transition-all duration-200"
+               [class]="ehMidnight()
+                 ? 'border-emerald-900/70 bg-slate-950/92 text-white'
+                 : 'border-white/85 bg-white/96 text-slate-900'">
+
+            <!-- Alça / Botão Recolher ou Expandir -->
+            <button type="button" (click)="sheetRecolhido.set(!sheetRecolhido())"
+                    class="flex w-full items-center justify-between px-4 pt-2.5 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider"
+                    [class]="ehMidnight() ? 'text-slate-400' : 'text-slate-400'">
+              <span class="flex items-center gap-1.5">
                 <span class="h-2 w-2 rounded-full" [style.backgroundColor]="r.empresa.corPrimaria"></span>
-                Opt.en Fleet Maps
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs text-gray-500 dark:text-gray-400">
-              <span><strong class="text-gray-800 dark:text-white">{{ r.dia.modelo }}</strong> · {{ r.dia.placa }}</span>
-              <span>{{ r.dia.distanciaKm | number: '1.0-1' }} km · {{ statusDiaRotulo(r.dia.statusExecucao) }}</span>
-            </div>
-          </div>
+                {{ r.dia.modelo }} · {{ r.dia.placa }} · {{ r.dia.distanciaKm | number: '1.0-1' }} km
+              </span>
+              <span class="h-1 w-9 rounded-full" [class]="ehMidnight() ? 'bg-slate-700' : 'bg-slate-300'"></span>
+              <span class="inline-flex items-center gap-1">
+                {{ sheetRecolhido() ? 'Expandir' : 'Minimizar' }}
+                <svg class="h-3.5 w-3.5 transition-transform" [class.rotate-180]="sheetRecolhido()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              </span>
+            </button>
 
-          <!-- AÇÃO PRINCIPAL: INICIAR ROTA OU PARADA ATUAL OU FINALIZAR -->
-          @if (r.dia.statusExecucao === 'PLANEJADA') {
-            <div class="rounded-3xl border border-emerald-200 bg-white p-5 shadow-sm dark:border-emerald-900/50 dark:bg-gray-900">
-              <p class="text-[10px] font-black uppercase tracking-widest text-emerald-600">Pronto para sair</p>
-              <h2 class="mt-1 text-lg font-black text-gray-900 dark:text-white">{{ r.paradas.length }} parada(s) na ordem otimizada</h2>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                Ao iniciar, o sistema registra o horário real de saída para atualizar automaticamente o Banco de Horas da equipe.
-              </p>
-              <button type="button" [disabled]="enviando()" (click)="iniciarRota()"
-                      class="btn-primary mt-4 w-full justify-center py-3.5! text-sm">
-                {{ enviando() ? 'Iniciando…' : 'Iniciar Rota Agora' }}
-              </button>
-            </div>
-          }
-
-          @if (paradaAtual(); as atual) {
-            <div class="rounded-3xl border-2 bg-white p-5 shadow-md dark:bg-gray-900"
-                 [style.borderColor]="r.empresa.corPrimaria">
-              <div class="flex items-center justify-between gap-2">
-                <span class="rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white"
-                      [style.backgroundColor]="atual.corServico">
-                  Parada {{ atual.indice + 1 }} de {{ r.progresso.total }} · {{ atual.tipoServico }}
-                </span>
-                <span class="font-mono text-xs font-black text-gray-500 dark:text-gray-300">{{ atual.chegada }}–{{ atual.saida }}</span>
-              </div>
-
-              <h2 class="mt-2.5 text-xl font-black text-gray-900 dark:text-white">{{ atual.nome }}</h2>
-              <p class="mt-0.5 text-xs text-gray-400">
-                {{ atual.statusExecucao === 'EM_ATENDIMENTO' ? 'Atendimento em andamento — finalize quando concluir.' : 'Use um dos navegadores abaixo para ir até o cliente.' }}
-              </p>
-
-              <!-- 3 BOTÕES DE NAVEGAÇÃO GPS EM 1 TOQUE -->
-              <div class="mt-4 grid grid-cols-3 gap-2">
-                <a [href]="atual.links.waze" target="_blank" rel="noopener noreferrer"
-                   class="flex flex-col items-center justify-center gap-1 rounded-2xl border border-cyan-200 bg-cyan-50/70 py-3 text-xs font-black text-cyan-800 transition-colors hover:bg-cyan-100 dark:border-cyan-900 dark:bg-cyan-950/40 dark:text-cyan-200">
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-                  Waze
-                </a>
-                <a [href]="atual.links.googleMaps" target="_blank" rel="noopener noreferrer"
-                   class="flex flex-col items-center justify-center gap-1 rounded-2xl border border-blue-200 bg-blue-50/70 py-3 text-xs font-black text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                  Google Maps
-                </a>
-                <a [href]="atual.links.appleMaps" target="_blank" rel="noopener noreferrer"
-                   class="flex flex-col items-center justify-center gap-1 rounded-2xl border border-gray-200 bg-gray-100/80 py-3 text-xs font-black text-gray-800 transition-colors hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-                  Apple Maps
-                </a>
-              </div>
-
-              <!-- BOTÕES CHECK-IN / CHECK-OUT -->
-              <div class="mt-4 space-y-2.5">
-                @if (atual.statusExecucao === 'PENDENTE') {
-                  <button type="button" [disabled]="enviando()" (click)="fazerCheckin(atual)"
-                          class="btn-primary w-full justify-center py-3.5! text-sm">
-                    {{ enviando() ? 'Registrando…' : 'Cheguei — Iniciar Atendimento (Check-in)' }}
-                  </button>
+            @if (sheetRecolhido()) {
+              <!-- MODO MINI-PILL (88% mapa visível) -->
+              <div class="flex items-center justify-between gap-3 px-4 pb-3">
+                @if (paradaAtual(); as atual) {
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-black">#{{ atual.indice + 1 }} · {{ atual.nome }}</p>
+                    <p class="text-[11px] opacity-75">
+                      {{ atual.tipoServico }} · {{ distanciaTexto() || (atual.chegada + '–' + atual.saida) }}
+                    </p>
+                  </div>
+                  <a [href]="atual.links.waze" target="_blank" rel="noopener noreferrer"
+                     class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-cyan-600 px-3 py-2 text-xs font-extrabold text-white shadow">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                    Ir
+                  </a>
                 } @else {
-                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'CONCLUIDA')"
-                            class="btn-primary w-full justify-center py-3.5! text-sm">
-                      Concluir Parada
+                  <p class="text-xs font-bold">{{ statusDiaRotulo(r.dia.statusExecucao) }}</p>
+                }
+              </div>
+            } @else {
+              <!-- MODO COMPLETO -->
+              <div class="px-4 pt-1 pb-4">
+                @if (r.dia.statusExecucao === 'PLANEJADA') {
+                  <!-- INICIAR ROTA -->
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white"
+                          [style.backgroundColor]="r.empresa.corPrimaria">
+                      Pronto para sair · {{ r.paradas.length }} parada(s)
+                    </span>
+                    <span class="text-[11px] font-bold opacity-70">{{ formatarDataBr(r.dia.data) }}</span>
+                  </div>
+                  <h2 class="mt-2 text-base font-black">{{ r.rota.nome }}</h2>
+                  <p class="mt-0.5 text-xs opacity-75">
+                    Inicie a rota para registrar o horário real no Banco de Horas e ativar o acompanhamento passo a passo.
+                  </p>
+                  <button type="button" [disabled]="enviando()" (click)="iniciarRota()"
+                          class="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black text-white shadow-lg transition active:scale-[0.99] disabled:opacity-50"
+                          [style.backgroundColor]="r.empresa.corPrimaria">
+                    <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    {{ enviando() ? 'Iniciando…' : 'Iniciar Rota Agora' }}
+                  </button>
+                } @else if (paradaAtual(); as atual) {
+                  <!-- PARADA ATUAL EM DESTAQUE -->
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white"
+                          [style.backgroundColor]="atual.corServico">
+                      Parada #{{ atual.indice + 1 }} de {{ r.progresso.total }} · {{ atual.tipoServico }}
+                    </span>
+                    <span class="font-mono text-xs font-extrabold"
+                          [class]="ehMidnight() ? 'text-emerald-300' : 'text-emerald-700'">
+                      @if (distanciaTexto(); as distTxt) {
+                        {{ distTxt }}
+                      } @else {
+                        {{ atual.chegada }}–{{ atual.saida }}
+                      }
+                    </span>
+                  </div>
+
+                  <div class="mt-1.5 flex items-baseline justify-between gap-2">
+                    <h2 class="truncate text-lg font-black leading-tight">{{ atual.nome }}</h2>
+                    @if (distanciaTexto()) {
+                      <span class="shrink-0 text-[11px] font-semibold opacity-65">{{ atual.chegada }}–{{ atual.saida }}</span>
+                    }
+                  </div>
+
+                  @if (proximoDoCliente()) {
+                    <div class="mt-2 flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-300">
+                      <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                      Você chegou próximo ao cliente ({{ distanciaMetrosAtual() }} m) · pronto para Check-in!
+                    </div>
+                  }
+
+                  <!-- 3 BOTÕES DE NAVEGAÇÃO GPS COM ÍCONES + LABELS -->
+                  <div class="mt-3 grid grid-cols-3 gap-2">
+                    <a [href]="atual.links.waze" target="_blank" rel="noopener noreferrer"
+                       class="flex items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-black transition active:scale-95"
+                       [class]="ehMidnight()
+                         ? 'border-cyan-800/80 bg-cyan-950/60 text-cyan-200 hover:bg-cyan-900/60'
+                         : 'border-cyan-200 bg-cyan-50 text-cyan-800 hover:bg-cyan-100'">
+                      <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                      Waze
+                    </a>
+                    <a [href]="atual.links.googleMaps" target="_blank" rel="noopener noreferrer"
+                       class="flex items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-black transition active:scale-95"
+                       [class]="ehMidnight()
+                         ? 'border-blue-800/80 bg-blue-950/60 text-blue-200 hover:bg-blue-900/60'
+                         : 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'">
+                      <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                      Maps
+                    </a>
+                    <a [href]="atual.links.appleMaps" target="_blank" rel="noopener noreferrer"
+                       class="flex items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-black transition active:scale-95"
+                       [class]="ehMidnight()
+                         ? 'border-slate-700 bg-slate-800/90 text-slate-200 hover:bg-slate-700'
+                         : 'border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200'">
+                      <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                      Apple
+                    </a>
+                  </div>
+
+                  <!-- AÇÃO PRINCIPAL: CHECK-IN OU CHECK-OUT / OCORRÊNCIA -->
+                  <div class="mt-2.5">
+                    @if (atual.statusExecucao === 'PENDENTE') {
+                      <button type="button" [disabled]="enviando()" (click)="fazerCheckin(atual)"
+                              class="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black text-white shadow-lg transition active:scale-[0.99] disabled:opacity-50"
+                              [style.backgroundColor]="r.empresa.corPrimaria">
+                        <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>
+                        {{ enviando() ? 'Registrando…' : 'Cheguei · Fazer Check-in' }}
+                      </button>
+                    } @else {
+                      <div class="grid grid-cols-2 gap-2">
+                        <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'CONCLUIDA')"
+                                class="flex items-center justify-center gap-1.5 rounded-2xl py-3.5 text-xs font-black text-white shadow-lg transition active:scale-95 disabled:opacity-50"
+                                [style.backgroundColor]="r.empresa.corPrimaria">
+                          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>
+                          Concluir Parada
+                        </button>
+                        <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'NAO_ATENDIDA')"
+                                class="flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-3.5 text-xs font-black transition active:scale-95"
+                                [class]="ehMidnight()
+                                  ? 'border-red-900 bg-red-950/60 text-red-300 hover:bg-red-900/60'
+                                  : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'">
+                          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+                          Ocorrência
+                        </button>
+                      </div>
+                    }
+                  </div>
+                } @else if (r.dia.statusExecucao !== 'CONCLUIDA') {
+                  <!-- FINALIZAR ROTA -->
+                  <div class="text-center">
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+                      Todas as paradas concluídas
+                    </span>
+                    <h2 class="mt-2 text-base font-black">Pronto para encerrar o expediente</h2>
+                    <p class="mt-0.5 text-xs opacity-75">Concilia automaticamente o tempo real no Banco de Horas da equipe.</p>
+                    <button type="button" [disabled]="enviando()" (click)="finalizarRota()"
+                            class="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black text-white shadow-lg transition active:scale-[0.99] disabled:opacity-50"
+                            [style.backgroundColor]="r.empresa.corPrimaria">
+                      {{ enviando() ? 'Finalizando…' : 'Finalizar Rota e Registrar Jornada' }}
                     </button>
-                    <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'NAO_ATENDIDA')"
-                            class="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-black text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-                      Não Atendida / Ocorrência
-                    </button>
+                  </div>
+                } @else {
+                  <!-- ROTA CONCLUÍDA -->
+                  <div class="text-center">
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+                      Expediente Encerrado
+                    </span>
+                    <h2 class="mt-1.5 text-base font-black">Rota concluída com sucesso!</h2>
+                    <p class="mt-0.5 text-xs opacity-75">
+                      {{ r.progresso.concluidas }} concluída(s) · {{ r.progresso.naoAtendidas }} ocorrência(s) · Jornada conciliada.
+                    </p>
                   </div>
                 }
               </div>
-            </div>
-          } @else if (r.dia.statusExecucao !== 'CONCLUIDA') {
-            <div class="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 text-center dark:border-emerald-900 dark:bg-emerald-950/30">
-              <h2 class="text-base font-black text-emerald-800 dark:text-emerald-200">Todas as paradas foram registradas!</h2>
-              <p class="mt-1 text-xs text-emerald-700/80 dark:text-emerald-300">Finalize a rota para registrar o tempo real no Banco de Horas da equipe.</p>
-              <button type="button" [disabled]="enviando()" (click)="finalizarRota()"
-                      class="btn-primary mt-4 w-full justify-center py-3.5! text-sm">
-                {{ enviando() ? 'Finalizando…' : 'Finalizar Rota e Registrar Jornada Real' }}
-              </button>
-            </div>
-          } @else {
-            <div class="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 text-center dark:border-emerald-900 dark:bg-emerald-950/30">
-              <p class="text-xs font-black uppercase tracking-widest text-emerald-600">Expediente Encerrado</p>
-              <h2 class="mt-1 text-lg font-black text-gray-900 dark:text-white">Rota concluída com sucesso!</h2>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-300">
-                {{ r.progresso.concluidas }} concluída(s) · {{ r.progresso.naoAtendidas }} não atendida(s) · Jornada real conciliada no Banco de Horas.
-              </p>
-            </div>
-          }
-
-          <!-- LISTA COMPLETA DA FILA ORDENADA -->
-          <div class="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <div class="mb-3 flex items-center justify-between">
-              <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">Fila Ordenada de Paradas</h3>
-              @if (r.dia.trechosGoogleMaps.length) {
-                <a [href]="r.dia.trechosGoogleMaps[0].url" target="_blank" rel="noopener noreferrer"
-                   class="text-[11px] font-bold text-blue-600 hover:underline dark:text-blue-400">
-                  Ver rota completa ↗
-                </a>
-              }
-            </div>
-            <ol class="space-y-2.5">
-              @for (p of r.paradas; track p.indice) {
-                <li class="rounded-2xl border p-3.5 transition-colors"
-                    [class]="p.indice === r.progresso.indiceAtual ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20' : 'border-gray-100 bg-gray-50/60 dark:border-gray-800 dark:bg-gray-800/30'">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="flex items-start gap-2.5">
-                      <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-white"
-                            [style.backgroundColor]="p.statusExecucao === 'CONCLUIDA' ? '#059669' : (p.statusExecucao === 'NAO_ATENDIDA' ? '#dc2626' : p.corServico)">
-                        {{ p.indice + 1 }}
-                      </span>
-                      <div>
-                        <p class="text-sm font-bold text-gray-900 dark:text-white">{{ p.nome }}</p>
-                        <p class="text-[11px] text-gray-400">{{ p.chegada }}–{{ p.saida }} · {{ p.tipoServico }}</p>
-                        @if (p.observacaoCampo || p.motivoNaoAtendimento) {
-                          <p class="mt-1 text-[11px] italic text-gray-500 dark:text-gray-300">
-                            {{ p.motivoNaoAtendimento ? 'Motivo: ' + p.motivoNaoAtendimento + ' · ' : '' }}{{ p.observacaoCampo }}
-                          </p>
-                        }
-                      </div>
-                    </div>
-                    <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="classeStatusParada(p.statusExecucao)">
-                      {{ rotuloStatusParada(p.statusExecucao) }}
-                    </span>
-                  </div>
-                </li>
-              }
-            </ol>
+            }
           </div>
-        </div>
-      }
-    </div>
+        </section>
+
+        <!-- GAVETA DESLIZANTE: FILA COMPLETA DE PARADAS + SELETOR DE TEMA -->
+        @if (filaAberta()) {
+          <div class="fixed inset-0 z-[600] flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:p-4"
+               (click)="filaAberta.set(false)">
+            <div class="max-h-[82dvh] w-full max-w-lg overflow-hidden rounded-t-3xl border shadow-2xl sm:rounded-3xl"
+                 [class]="ehMidnight() ? 'border-emerald-900/70 bg-slate-950 text-white' : 'border-gray-100 bg-white text-slate-900'"
+                 (click)="$event.stopPropagation()">
+              <div class="flex items-center justify-between border-b px-5 py-4"
+                   [class]="ehMidnight() ? 'border-slate-800' : 'border-gray-100'">
+                <div>
+                  <h3 class="text-sm font-black">Fila Ordenada de Paradas</h3>
+                  <p class="text-[11px] opacity-65">{{ r.rota.nome }} · Dia {{ r.dia.dia }} ({{ formatarDataBr(r.dia.data) }})</p>
+                </div>
+                <button type="button" (click)="filaAberta.set(false)" aria-label="Fechar fila"
+                        class="flex h-8 w-8 items-center justify-center rounded-xl text-sm font-black opacity-70 hover:opacity-100"
+                        [class]="ehMidnight() ? 'bg-slate-800' : 'bg-gray-100'">
+                  ✕
+                </button>
+              </div>
+
+              <!-- Seletor direto dos 3 temas Opt.en dentro da gaveta -->
+              <div class="flex items-center justify-between gap-2 border-b px-5 py-3"
+                   [class]="ehMidnight() ? 'border-slate-800 bg-slate-900/50' : 'border-gray-100 bg-gray-50/70'">
+                <span class="text-[10px] font-black uppercase tracking-wider opacity-60">Tema do Mapa</span>
+                <div class="inline-flex rounded-xl border p-0.5"
+                     [class]="ehMidnight() ? 'border-slate-700 bg-slate-900' : 'border-gray-200 bg-white'">
+                  <button type="button" (click)="definirTemaMapa('esmeralda')"
+                          class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                          [class]="estiloMapa() === 'esmeralda' ? 'bg-emerald-600 text-white' : 'opacity-70'">
+                    Esmeralda
+                  </button>
+                  <button type="button" (click)="definirTemaMapa('midnight')"
+                          class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                          [class]="estiloMapa() === 'midnight' ? 'bg-slate-800 text-emerald-300' : 'opacity-70'">
+                    Midnight
+                  </button>
+                  <button type="button" (click)="definirTemaMapa('ruas')"
+                          class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                          [class]="estiloMapa() === 'ruas' ? 'bg-slate-900 text-white' : 'opacity-70'">
+                    Ruas
+                  </button>
+                </div>
+              </div>
+
+              <div class="max-h-[54dvh] space-y-2.5 overflow-y-auto p-4">
+                @for (p of r.paradas; track p.indice) {
+                  <div (click)="focarParada(p)"
+                       class="cursor-pointer rounded-2xl border p-3.5 transition"
+                       [class]="p.indice === r.progresso.indiceAtual
+                         ? (ehMidnight() ? 'border-emerald-500 bg-emerald-950/35' : 'border-emerald-400 bg-emerald-50/60')
+                         : (ehMidnight() ? 'border-slate-800 bg-slate-900/60 hover:border-slate-700' : 'border-gray-100 bg-gray-50/70 hover:border-gray-200')">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-white"
+                              [style.backgroundColor]="p.statusExecucao === 'CONCLUIDA' ? '#059669' : (p.statusExecucao === 'NAO_ATENDIDA' ? '#dc2626' : p.corServico)">
+                          {{ p.indice + 1 }}
+                        </span>
+                        <div>
+                          <p class="text-sm font-bold leading-snug">{{ p.nome }}</p>
+                          <p class="text-[11px] opacity-65">{{ p.chegada }}–{{ p.saida }} · {{ p.tipoServico }}</p>
+                          @if (p.observacaoCampo || p.motivoNaoAtendimento) {
+                            <p class="mt-1 text-[11px] italic opacity-75">
+                              {{ p.motivoNaoAtendimento ? 'Motivo: ' + p.motivoNaoAtendimento + ' · ' : '' }}{{ p.observacaoCampo }}
+                            </p>
+                          }
+                        </div>
+                      </div>
+                      <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="classeStatusParada(p.statusExecucao)">
+                        {{ rotuloStatusParada(p.statusExecucao) }}
+                      </span>
+                    </div>
+                  </div>
+                }
+              </div>
+
+              @if (r.dia.trechosGoogleMaps.length) {
+                <div class="border-t px-5 py-3" [class]="ehMidnight() ? 'border-slate-800' : 'border-gray-100'">
+                  <a [href]="r.dia.trechosGoogleMaps[0].url" target="_blank" rel="noopener noreferrer"
+                     class="flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 py-2.5 text-xs font-extrabold text-blue-700 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                    Abrir rota completa no Google Maps
+                  </a>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
 
     <!-- MODAL CHECK-OUT / OCORRÊNCIA -->
     @if (modalCheckout(); as mc) {
@@ -254,23 +558,57 @@ export class CampoPage implements OnInit, OnDestroy {
   erro = signal('');
   sucesso = signal('');
   offlineAviso = signal(false);
+  avisoTema = signal(false);
+  filaAberta = signal(false);
+  sheetRecolhido = signal(false);
   dados = signal<DriverRoteiroResposta | null>(null);
+
+  estiloMapa = signal<EstiloMapaCampo>(this.lerTemaSalvo());
+  gpsPos = signal<PosicaoGps | null>(null);
+  gpsStatus = signal<'iniciando' | 'ativo' | 'negado' | 'indisponivel'>('iniciando');
+  seguindoGps = signal(false);
 
   modalCheckout = signal<{ parada: DriverParada; status: 'CONCLUIDA' | 'NAO_ATENDIDA' } | null>(null);
   obsCampo = '';
   motivoOcorrencia = 'Cliente ausente no local';
 
   private map: L.Map | null = null;
-  private camada = L.layerGroup();
+  private camadaRota = L.layerGroup();
+  private camadaGps = L.layerGroup();
+  private geomCache: GeometriaCampo | null = null;
+  private ultimosBounds: [number, number][] = [];
+  private watchId: number | null = null;
+  private ultimaPosGps: [number, number] | null = null;
+  private timerToastTema: ReturnType<typeof setTimeout> | null = null;
 
-  modoEscuroAtivo() {
-    return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
-  }
+  ehMidnight = computed(() => this.estiloMapa() === 'midnight');
 
   paradaAtual = computed(() => {
     const d = this.dados();
     if (!d || d.progresso.indiceAtual === null) return null;
     return d.paradas[d.progresso.indiceAtual] ?? null;
+  });
+
+  distanciaMetrosAtual = computed(() => {
+    const gp = this.gpsPos();
+    const atual = this.paradaAtual();
+    if (!gp || !atual) return null;
+    return Math.round(distanciaMetros([gp.lat, gp.lng], [atual.latitude, atual.longitude]));
+  });
+
+  distanciaTexto = computed(() => {
+    const m = this.distanciaMetrosAtual();
+    if (m === null) return '';
+    const kmViario = (m * 1.25) / 1000;
+    const etaMin = Math.max(1, Math.round((kmViario / 28) * 60));
+    if (m < 1000) return `${m} m · ${etaMin} min`;
+    return `${kmViario.toFixed(1).replace('.', ',')} km · ${etaMin} min`;
+  });
+
+  proximoDoCliente = computed(() => {
+    const m = this.distanciaMetrosAtual();
+    const atual = this.paradaAtual();
+    return m !== null && m <= 150 && atual?.statusExecucao === 'PENDENTE';
   });
 
   ngOnInit() {
@@ -279,12 +617,46 @@ export class CampoPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.pararGps();
+    if (this.timerToastTema) clearTimeout(this.timerToastTema);
     this.map?.remove();
     this.map = null;
   }
 
+  private lerTemaSalvo(): EstiloMapaCampo {
+    try {
+      const salvo = localStorage.getItem('opten.campo.temaMapa');
+      if (salvo === 'esmeralda' || salvo === 'midnight' || salvo === 'ruas') return salvo;
+    } catch { /* ignore */ }
+    if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+      return 'midnight';
+    }
+    return 'esmeralda';
+  }
+
   private chaveCache() {
     return `opten.campo.${this.token.slice(0, 12)}`;
+  }
+
+  rotuloTema(t: EstiloMapaCampo) {
+    if (t === 'esmeralda') return 'Opt.en Esmeralda';
+    if (t === 'midnight') return 'Opt.en Midnight';
+    return 'Ruas Clássico';
+  }
+
+  definirTemaMapa(t: EstiloMapaCampo) {
+    this.estiloMapa.set(t);
+    try { localStorage.setItem('opten.campo.temaMapa', t); } catch { /* ignore */ }
+    this.avisoTema.set(true);
+    if (this.timerToastTema) clearTimeout(this.timerToastTema);
+    this.timerToastTema = setTimeout(() => this.avisoTema.set(false), 1800);
+    this.redesenharCamadaRota();
+  }
+
+  alternarTemaMapa() {
+    const ordem: EstiloMapaCampo[] = ['esmeralda', 'midnight', 'ruas'];
+    const prox = ordem[(ordem.indexOf(this.estiloMapa()) + 1) % ordem.length];
+    this.definirTemaMapa(prox);
   }
 
   formatarDataBr(iso: string) { const [y, m, d] = (iso || '').split('-'); return y && m && d ? `${d}/${m}/${y}` : iso; }
@@ -322,7 +694,10 @@ export class CampoPage implements OnInit, OnDestroy {
         this.offlineAviso.set(false);
         this.carregando.set(false);
         try { localStorage.setItem(this.chaveCache(), JSON.stringify(r)); } catch { /* ignore */ }
-        setTimeout(() => this.montarMapa(), 50);
+        setTimeout(() => {
+          this.montarMapa();
+          this.iniciarGps();
+        }, 60);
       },
       error: (e) => {
         try {
@@ -331,7 +706,10 @@ export class CampoPage implements OnInit, OnDestroy {
             this.dados.set(JSON.parse(salvo));
             this.offlineAviso.set(true);
             this.carregando.set(false);
-            setTimeout(() => this.montarMapa(), 50);
+            setTimeout(() => {
+              this.montarMapa();
+              this.iniciarGps();
+            }, 60);
             return;
           }
         } catch { /* ignore */ }
@@ -339,6 +717,114 @@ export class CampoPage implements OnInit, OnDestroy {
         this.carregando.set(false);
       },
     });
+  }
+
+  private iniciarGps() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      this.gpsStatus.set('indisponivel');
+      return;
+    }
+    this.pararGps();
+    this.gpsStatus.set('iniciando');
+    this.watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        let heading = pos.coords.heading !== null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null;
+        if (heading === null && this.ultimaPosGps && distanciaMetros(this.ultimaPosGps, [lat, lng]) >= 5) {
+          heading = anguloDirecaoGraus(this.ultimaPosGps, [lat, lng]);
+        }
+        this.ultimaPosGps = [lat, lng];
+        this.gpsStatus.set('ativo');
+        this.gpsPos.set({
+          lat,
+          lng,
+          precisaoM: Math.round(pos.coords.accuracy || 15),
+          heading,
+        });
+        this.desenharMarcadorGps();
+        if (this.seguindoGps() && this.map) {
+          this.map.panTo([lat, lng], { animate: true });
+        }
+      },
+      (err) => {
+        this.gpsStatus.set(err.code === err.PERMISSION_DENIED ? 'negado' : 'indisponivel');
+        this.seguindoGps.set(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 },
+    );
+  }
+
+  private pararGps() {
+    if (this.watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(this.watchId);
+      this.watchId = null;
+    }
+  }
+
+  acionarGps() {
+    const gp = this.gpsPos();
+    if (gp && this.map) {
+      this.seguindoGps.set(true);
+      this.map.setView([gp.lat, gp.lng], Math.max(this.map.getZoom(), 16), { animate: true });
+      return;
+    }
+    this.seguindoGps.set(true);
+    this.iniciarGps();
+  }
+
+  enquadrarRota() {
+    this.seguindoGps.set(false);
+    if (!this.map) return;
+    const pts = [...this.ultimosBounds];
+    const gp = this.gpsPos();
+    if (gp) pts.push([gp.lat, gp.lng]);
+    if (pts.length >= 2) {
+      this.map.fitBounds(pts, { paddingTopLeft: [32, 92], paddingBottomRight: [64, 240], maxZoom: 15 });
+    } else if (pts.length === 1) {
+      this.map.setView(pts[0], 15);
+    }
+  }
+
+  focarParada(p: DriverParada) {
+    this.filaAberta.set(false);
+    this.seguindoGps.set(false);
+    this.map?.setView([p.latitude, p.longitude], 16, { animate: true });
+  }
+
+  private desenharMarcadorGps() {
+    this.camadaGps.clearLayers();
+    const gp = this.gpsPos();
+    if (!gp || !this.map) return;
+
+    L.circle([gp.lat, gp.lng], {
+      radius: Math.min(Math.max(gp.precisaoM, 12), 180),
+      color: '#2563eb',
+      weight: 1,
+      opacity: 0.35,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.14,
+      interactive: false,
+    }).addTo(this.camadaGps);
+
+    const rot = gp.heading !== null ? gp.heading : 0;
+    const seta = gp.heading !== null
+      ? `<polygon points="12,4 16.5,16 12,13.5 7.5,16" fill="#ffffff" transform="rotate(${rot.toFixed(0)} 12 12)"/>`
+      : `<circle cx="12" cy="12" r="4" fill="#ffffff"/>`;
+
+    const iconeGps = L.divIcon({
+      className: '',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+      html: `<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center">
+        <div class="opten-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;background:#3b82f6"></div>
+        <div style="position:relative;width:24px;height:24px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 4px 12px rgba(37,99,235,.55);display:flex;align-items:center;justify-content:center">
+          <svg width="18" height="18" viewBox="0 0 24 24">${seta}</svg>
+        </div>
+      </div>`,
+    });
+
+    L.marker([gp.lat, gp.lng], { icon: iconeGps, zIndexOffset: 900, interactive: false }).addTo(this.camadaGps);
   }
 
   private montarMapa() {
@@ -350,71 +836,166 @@ export class CampoPage implements OnInit, OnDestroy {
       const dep = d.rota.deposito;
       this.map = L.map(el, {
         center: dep ? [dep.latitude, dep.longitude] : [-5.8434, -35.1994],
-        zoom: 13,
+        zoom: 14,
         zoomControl: false,
-        attributionControl: false,
       });
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(this.map);
-      this.camada.addTo(this.map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OSM · Opt.en Fleet',
+        maxZoom: 19,
+      }).addTo(this.map);
+      this.camadaRota.addTo(this.map);
+      this.camadaGps.addTo(this.map);
+      this.map.on('dragstart', () => this.seguindoGps.set(false));
     }
 
-    this.camada.clearLayers();
+    this.redesenharCamadaRota();
+
+    if (!this.geomCache) {
+      this.http.get<GeometriaCampo>(`/api/v1/driver/${this.token}/geometria`).subscribe({
+        next: (g) => {
+          this.geomCache = g;
+          this.redesenharCamadaRota();
+        },
+        error: () => {},
+      });
+    }
+
+    setTimeout(() => {
+      this.map?.invalidateSize();
+      this.enquadrarRota();
+    }, 120);
+  }
+
+  private redesenharCamadaRota() {
+    const d = this.dados();
+    if (!d || !this.map) return;
+
+    this.camadaRota.clearLayers();
     const bounds: [number, number][] = [];
     const dep = d.rota.deposito;
-    if (dep) {
-      bounds.push([dep.latitude, dep.longitude]);
-      L.circleMarker([dep.latitude, dep.longitude], {
-        radius: 8, color: '#fff', weight: 3, fillColor: d.empresa.corPrimaria, fillOpacity: 1,
-      }).addTo(this.camada);
+    const corMarca = d.empresa.corPrimaria || '#10b981';
+
+    // Polilinha real das ruas + setas direcionais
+    if (this.geomCache && this.geomCache.coordenadas?.length >= 2) {
+      const viariaReal = this.geomCache.fonte === 'osrm' || this.geomCache.fonte === 'here';
+      const corCasing = this.ehMidnight() ? '#042f2e' : '#ffffff';
+      const corLinha = this.ehMidnight() && corMarca.toLowerCase() === '#10b981' ? '#34d399' : corMarca;
+
+      if (viariaReal) {
+        L.polyline(this.geomCache.coordenadas, {
+          color: corCasing,
+          weight: 9.5,
+          opacity: 0.92,
+          lineJoin: 'round',
+          lineCap: 'round',
+        }).addTo(this.camadaRota);
+      }
+      L.polyline(this.geomCache.coordenadas, {
+        color: corLinha,
+        weight: viariaReal ? 5.5 : 3.5,
+        opacity: 0.96,
+        dashArray: viariaReal ? undefined : '8, 8',
+        lineJoin: 'round',
+        lineCap: 'round',
+      }).addTo(this.camadaRota);
+
+      if (viariaReal) {
+        for (const seta of calcularSetasVia(this.geomCache.coordenadas)) {
+          const icSeta = L.divIcon({
+            className: '',
+            iconSize: [18, 18],
+            iconAnchor: [9, 9],
+            html: `<div style="width:18px;height:18px;border-radius:9999px;background:${corLinha};border:2px solid #fff;box-shadow:0 2px 5px rgba(15,23,42,.3);display:flex;align-items:center;justify-content:center;transform:rotate(${seta.angulo.toFixed(1)}deg)">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 8 18 15"/></svg>
+            </div>`,
+          });
+          L.marker(seta.pos, { icon: icSeta, interactive: false, zIndexOffset: 100 }).addTo(this.camadaRota);
+        }
+      }
     }
 
+    // Pino Base
+    if (dep && Number.isFinite(dep.latitude) && Number.isFinite(dep.longitude)) {
+      bounds.push([dep.latitude, dep.longitude]);
+      const icDep = L.divIcon({
+        className: '',
+        iconSize: [38, 46],
+        iconAnchor: [19, 19],
+        html: `<div style="display:flex;flex-direction:column;align-items:center">
+          <div style="width:34px;height:34px;border-radius:11px;background:${corMarca};border:3px solid #fff;box-shadow:0 5px 14px rgba(15,23,42,.32);display:flex;align-items:center;justify-content:center">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>
+          </div>
+          <span style="margin-top:2px;padding:1px 5px;border-radius:9999px;background:#0f172a;color:#fff;font-size:8px;font-weight:900;letter-spacing:.08em">BASE</span>
+        </div>`,
+      });
+      L.marker([dep.latitude, dep.longitude], { icon: icDep, zIndexOffset: 500 }).addTo(this.camadaRota);
+    }
+
+    // Pinos das Paradas
     d.paradas.forEach((p) => {
       bounds.push([p.latitude, p.longitude]);
-      const cor = p.statusExecucao === 'CONCLUIDA' ? '#059669' : (p.statusExecucao === 'NAO_ATENDIDA' ? '#dc2626' : p.corServico);
+      const atual = p.indice === d.progresso.indiceAtual;
+      const concluida = p.statusExecucao === 'CONCLUIDA';
+      const falhou = p.statusExecucao === 'NAO_ATENDIDA';
+      const cor = concluida ? '#059669' : falhou ? '#dc2626' : p.corServico;
+      const tam = atual ? 34 : 28;
+      const pulso = atual
+        ? `<div class="opten-pulse-ring" style="position:absolute;top:0;left:0;width:${tam}px;height:${tam}px;border-radius:9999px;background:${cor}"></div>`
+        : '';
+      const selo = concluida
+        ? `<span style="position:absolute;top:-4px;right:-4px;width:13px;height:13px;border-radius:9999px;background:#10b981;border:2px solid #fff;display:flex;align-items:center;justify-content:center"><svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><polyline points="20 6 9 17 4 12"/></svg></span>`
+        : falhou
+          ? `<span style="position:absolute;top:-4px;right:-4px;width:13px;height:13px;border-radius:9999px;background:#ef4444;border:2px solid #fff;display:flex;align-items:center;justify-content:center"><svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><path d="M18 6 6 18M6 6l12 12"/></svg></span>`
+          : '';
+
       const icone = L.divIcon({
         className: '',
-        iconSize: [26, 26],
-        iconAnchor: [13, 13],
-        html: `<div style="width:26px;height:26px;border-radius:9999px;background:${cor};border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25);color:#fff;font-weight:900;font-size:11px;display:flex;align-items:center;justify-content:center">${p.indice + 1}</div>`,
+        iconSize: [tam, tam + 7],
+        iconAnchor: [tam / 2, tam + 5],
+        popupAnchor: [0, -(tam + 4)],
+        html: `<div style="position:relative;display:flex;flex-direction:column;align-items:center">
+          ${pulso}
+          <div style="position:relative;width:${tam}px;height:${tam}px;border-radius:9999px;background:${cor};border:3px solid #fff;box-shadow:0 4px 12px rgba(15,23,42,.32);color:#fff;font-weight:900;font-size:${atual ? 13 : 11}px;display:flex;align-items:center;justify-content:center">${p.indice + 1}${selo}</div>
+          <div style="width:0;height:0;margin-top:-2px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #fff"></div>
+        </div>`,
       });
-      L.marker([p.latitude, p.longitude], { icon: icone }).addTo(this.camada);
+
+      L.marker([p.latitude, p.longitude], { icon: icone, zIndexOffset: atual ? 450 : 250 + p.indice })
+        .bindPopup(
+          `<div style="font-family:Inter,system-ui,sans-serif;min-width:190px;border-left:3px solid ${cor};padding-left:8px">
+            <div style="font-size:10px;font-weight:900;color:${cor};text-transform:uppercase">Parada #${p.indice + 1} · ${escaparHtml(p.tipoServico)}</div>
+            <div style="font-size:13px;font-weight:800;color:#0f172a;margin:2px 0">${escaparHtml(p.nome)}</div>
+            <div style="font-size:11px;color:#475569">${escaparHtml(p.chegada)}–${escaparHtml(p.saida)}</div>
+            <div style="display:flex;gap:10px;margin-top:6px;padding-top:6px;border-top:1px solid #f1f5f9">
+              <a href="${p.links.waze}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:#0891b2;text-decoration:none">Waze</a>
+              <a href="${p.links.googleMaps}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:#2563eb;text-decoration:none">Maps</a>
+              <a href="${p.links.appleMaps}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:800;color:#475569;text-decoration:none">Apple</a>
+            </div>
+          </div>`,
+        )
+        .addTo(this.camadaRota);
     });
 
-    this.http.get<{ fonte: string; coordenadas: [number, number][] }>(`/api/v1/driver/${this.token}/geometria`).subscribe({
-      next: (g) => {
-        if (g.coordenadas?.length >= 2) {
-          const viariaReal = g.fonte === 'osrm' || g.fonte === 'here';
-          if (viariaReal) {
-            L.polyline(g.coordenadas, {
-              color: this.modoEscuroAtivo() ? '#0f172a' : '#ffffff',
-              weight: 8,
-              opacity: 0.9,
-              lineJoin: 'round',
-              lineCap: 'round',
-            }).addTo(this.camada);
-          }
-          L.polyline(g.coordenadas, {
-            color: d.empresa.corPrimaria,
-            weight: viariaReal ? 4.5 : 3.5,
-            opacity: 0.95,
-            dashArray: viariaReal ? undefined : '6, 6',
-            lineJoin: 'round',
-            lineCap: 'round',
-          }).addTo(this.camada);
-        }
-      },
-      error: () => {},
-    });
+    this.ultimosBounds = bounds;
+  }
 
-    if (bounds.length >= 2) this.map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 });
-    setTimeout(() => this.map?.invalidateSize(), 100);
+  private notificarSucesso(msg: string) {
+    this.sucesso.set(msg);
+    setTimeout(() => {
+      if (this.sucesso() === msg) this.sucesso.set('');
+    }, 3500);
   }
 
   iniciarRota() {
     this.enviando.set(true);
     this.erro.set('');
     this.http.post<DriverRoteiroResposta>(`/api/v1/driver/${this.token}/iniciar`, {}).subscribe({
-      next: (r) => { this.dados.set(r); this.enviando.set(false); this.sucesso.set('Rota iniciada! Boa viagem.'); this.montarMapa(); },
+      next: (r) => {
+        this.dados.set(r);
+        this.enviando.set(false);
+        this.notificarSucesso('Rota iniciada! Boa viagem.');
+        this.redesenharCamadaRota();
+      },
       error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
     });
   }
@@ -423,7 +1004,12 @@ export class CampoPage implements OnInit, OnDestroy {
     this.enviando.set(true);
     this.erro.set('');
     this.http.post<DriverRoteiroResposta>(`/api/v1/driver/${this.token}/paradas/${p.indice}/checkin`, {}).subscribe({
-      next: (r) => { this.dados.set(r); this.enviando.set(false); this.sucesso.set(`Check-in registrado em ${p.nome}.`); this.montarMapa(); },
+      next: (r) => {
+        this.dados.set(r);
+        this.enviando.set(false);
+        this.notificarSucesso(`Check-in em ${p.nome}`);
+        this.redesenharCamadaRota();
+      },
       error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
     });
   }
@@ -448,8 +1034,8 @@ export class CampoPage implements OnInit, OnDestroy {
         this.dados.set(r);
         this.modalCheckout.set(null);
         this.enviando.set(false);
-        this.sucesso.set(mc.status === 'CONCLUIDA' ? `Parada ${mc.parada.nome} concluída!` : `Ocorrência registrada em ${mc.parada.nome}.`);
-        this.montarMapa();
+        this.notificarSucesso(mc.status === 'CONCLUIDA' ? `Parada #${mc.parada.indice + 1} concluída!` : `Ocorrência registrada.`);
+        this.redesenharCamadaRota();
       },
       error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
     });
@@ -462,8 +1048,8 @@ export class CampoPage implements OnInit, OnDestroy {
       next: (r) => {
         this.dados.set(r);
         this.enviando.set(false);
-        this.sucesso.set('Rota encerrada e horas reais registradas no Banco de Horas da empresa!');
-        this.montarMapa();
+        this.notificarSucesso('Rota encerrada e jornada registrada!');
+        this.redesenharCamadaRota();
       },
       error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
     });

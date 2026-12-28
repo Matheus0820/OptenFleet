@@ -5,7 +5,7 @@ import * as L from 'leaflet';
 import { Auth } from '../core/auth';
 import { DiaRota, Rota } from '../core/models';
 
-type EstiloMapa = 'clean' | 'dark' | 'ruas';
+type EstiloMapa = 'esmeralda' | 'midnight' | 'ruas';
 
 interface GeometriaResposta {
   fonte: string;
@@ -101,17 +101,17 @@ function calcularSetasAoLongoDaVia(coords: [number, number][]): { pos: [number, 
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <!-- Seletor de estilo personalizado Opt.en -->
+          <!-- Seletor de estilo assinatura Opt.en -->
           <div class="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800/80" role="group" aria-label="Estilo do mapa">
-            <button type="button" (click)="alterarEstilo('clean')"
+            <button type="button" (click)="alterarEstilo('esmeralda')"
                     class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors"
-                    [class]="estiloMapa() === 'clean' ? 'bg-white text-gray-900 shadow-xs dark:bg-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400'">
-              Opt.en Clean
+                    [class]="estiloMapa() === 'esmeralda' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400'">
+              Opt.en Esmeralda
             </button>
-            <button type="button" (click)="alterarEstilo('dark')"
+            <button type="button" (click)="alterarEstilo('midnight')"
                     class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors"
-                    [class]="estiloMapa() === 'dark' ? 'bg-gray-900 text-white shadow-xs dark:bg-white dark:text-gray-900' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400'">
-              Opt.en Dark
+                    [class]="estiloMapa() === 'midnight' ? 'bg-slate-900 text-emerald-300 shadow-xs dark:bg-emerald-400 dark:text-slate-950' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400'">
+              Opt.en Midnight
             </button>
             <button type="button" (click)="alterarEstilo('ruas')"
                     class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors"
@@ -157,8 +157,8 @@ function calcularSetasAoLongoDaVia(coords: [number, number][]): { pos: [number, 
       <div class="relative overflow-hidden rounded-2xl border border-gray-200/80 dark:border-gray-800">
         <div #mapaEl
              class="opten-map h-[380px] w-full sm:h-[450px]"
-             [class.opten-map-clean]="estiloMapa() === 'clean'"
-             [class.opten-map-dark]="estiloMapa() === 'dark'"
+             [class.opten-map-esmeralda]="estiloMapa() === 'esmeralda'"
+             [class.opten-map-midnight]="estiloMapa() === 'midnight'"
              [class.opten-map-ruas]="estiloMapa() === 'ruas'"
              style="z-index: 1"></div>
 
@@ -235,7 +235,7 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
   carregandoGeom = signal(false);
   fonteAtiva = signal<'here' | 'osrm' | 'direta' | null>(null);
   estiloMapa = signal<EstiloMapa>(
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : 'clean',
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'midnight' : 'esmeralda',
   );
 
   private map: L.Map | null = null;
@@ -510,7 +510,9 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
   private adicionarLinhaNoMapa(coords: [number, number][], cor: string, tracejada: boolean) {
     if (!coords.length || !this.map) return;
 
-    const corCasing = this.estiloMapa() === 'dark' ? '#0f172a' : '#ffffff';
+    const ehMidnight = this.estiloMapa() === 'midnight';
+    const corCasing = ehMidnight ? '#042f2e' : '#ffffff';
+    const corLinha = ehMidnight && cor.toLowerCase() === '#10b981' ? '#34d399' : cor;
 
     // Camada externa (casing) para destacar o traçado sobre ruas e rótulos, estilo Google Maps / Waze
     if (!tracejada) {
@@ -525,7 +527,7 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
 
     // Linha principal seguindo as ruas reais
     L.polyline(coords, {
-      color: cor,
+      color: corLinha,
       weight: tracejada ? 3.5 : 5,
       opacity: tracejada ? 0.75 : 0.96,
       dashArray: tracejada ? '8, 8' : undefined,
@@ -537,7 +539,7 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
     if (!tracejada) {
       for (const seta of calcularSetasAoLongoDaVia(coords)) {
         L.marker(seta.pos, {
-          icon: this.criarSetaVia(seta.angulo, cor),
+          icon: this.criarSetaVia(seta.angulo, corLinha),
           interactive: false,
           zIndexOffset: 100,
         }).addTo(this.camada);
