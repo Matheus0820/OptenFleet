@@ -39,6 +39,7 @@ const diaSchema = new mongoose.Schema({
     placa: String,
     modelo: String,
     propulsao: { type: String, default: 'COMBUSTAO' },
+    tipoVeiculo: { type: String, default: 'CARRO' },
     alturaMetros: { type: Number, default: 1.85 },
     distanciaKm: Number,
     tempoMin: Number,

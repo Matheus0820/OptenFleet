@@ -84,6 +84,7 @@ export interface ConviteUsuario {
 }
 
 export type Propulsao = 'ELETRICO' | 'HIBRIDO' | 'FLEX' | 'GASOLINA' | 'DIESEL' | 'COMBUSTAO';
+export type TipoVeiculo = 'CARRO' | 'MOTO' | 'VAN' | 'CAMINHAO';
 export type VeiculoPrioritario = 'INDIFERENTE' | 'CARGA' | 'PESSOAS' | 'ELETRICO';
 export type IconeServico = 'wrench' | 'sun' | 'bolt' | 'clipboard' | 'truck' | 'shield';
 export type TipoAusencia = 'FERIAS' | 'ATESTADO' | 'FOLGA' | 'TREINAMENTO';
@@ -103,6 +104,7 @@ export interface Veiculo {
   modelo: string;
   versao?: string;
   propulsao?: Propulsao;
+  tipoVeiculo?: TipoVeiculo;
   categoria: 'Insumos' | 'Pessoas';
   anoFabricacao: number;
   placa: string;
@@ -357,6 +359,7 @@ export interface DiaRota {
   placa: string;
   modelo: string;
   propulsao?: Propulsao;
+  tipoVeiculo?: TipoVeiculo;
   alturaMetros?: number;
   distanciaKm: number;
   tempoMin: number;
@@ -457,6 +460,7 @@ export interface DriverRoteiroResposta {
     modelo: string;
     placa: string;
     propulsao: Propulsao;
+    tipoVeiculo?: TipoVeiculo;
     distanciaKm: number;
     tempoMin: number;
     margemImprevistoMin: number;

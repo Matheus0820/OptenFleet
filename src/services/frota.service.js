@@ -1,17 +1,21 @@
 import FrotaRepository from '../repositories/frota.repository.js';
 import Empresa from '../models/empresas.model.js';
+import { inferirTipoVeiculo } from '../models/frota.model.js';
 import { FrotaDto } from '../dtos/frota.dto.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
 const CAMPOS = [
-    'catalogoId', 'marca', 'modelo', 'versao', 'propulsao', 'categoria',
+    'catalogoId', 'marca', 'modelo', 'versao', 'propulsao', 'tipoVeiculo', 'categoria',
     'anoFabricacao', 'placa', 'capacidadeCarga', 'capacidadeCargaKg', 'capacidadePessoas',
     'capacidadeMaximaTanque', 'quilometroPorLitro', 'capacidadeBateriaKwh',
     'consumoKwhPorKm', 'autonomiaBaseKm', 'alturaMetros', 'emissoes',
 ];
 
-const normalizarDados = (dados) => {
+const normalizarDados = (dados, inferirSeVazio = false) => {
     const filtrado = Object.fromEntries(CAMPOS.filter((c) => dados[c] !== undefined).map((c) => [c, dados[c]]));
+    if (inferirSeVazio && !filtrado.tipoVeiculo) {
+        filtrado.tipoVeiculo = inferirTipoVeiculo(filtrado);
+    }
     if (filtrado.propulsao === 'ELETRICO') {
         filtrado.capacidadeMaximaTanque = 0;
         filtrado.quilometroPorLitro = 0;
@@ -40,7 +44,7 @@ class FrotaService {
                 throw httpError(403, `Limite de veículos do plano ${empresa.plano} atingido (${limite}). Faça upgrade ou solicite expansão no suporte.`);
             }
         }
-        return new FrotaDto(await FrotaRepository.create({ ...normalizarDados(dados), empresa: empresaId }));
+        return new FrotaDto(await FrotaRepository.create({ ...normalizarDados(dados, true), empresa: empresaId }));
     }
 
     static async atualizar(dados, id, empresaId) {

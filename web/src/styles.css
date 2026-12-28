@@ -96,3 +96,17 @@ dialog::backdrop {
 .opten-pulse-ring {
   animation: optenPulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
+/* Câmera Em Trânsito (perspectiva 3D suave estilo Google Maps / Waze) */
+.opten-map-stage {
+  perspective: 920px;
+  overflow: hidden;
+}
+.opten-map-normal {
+  transform: none;
+  transition: transform .35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opten-map-transito {
+  transform: scale(1.26) rotateX(28deg) translateY(-4%);
+  transform-origin: 50% 62%;
+  transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1);
+}

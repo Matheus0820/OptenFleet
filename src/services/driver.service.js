@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import DriverToken from '../models/driver-token.model.js';
 import Rota from '../models/rotas.model.js';
 import Empresa from '../models/empresas.model.js';
+import { inferirTipoVeiculo } from '../models/frota.model.js';
 import RegistroJornada from '../models/registro-jornada.model.js';
 import {
     gerarTrechosGoogleMaps,
@@ -68,6 +69,7 @@ const montarRespostaDriver = ({ empresa, rota, dia, diaIdx, expiraEm }) => {
             modelo: dia.modelo,
             placa: dia.placa,
             propulsao: dia.propulsao ?? 'COMBUSTAO',
+            tipoVeiculo: inferirTipoVeiculo(dia),
             distanciaKm: dia.distanciaKm,
             tempoMin: dia.tempoMin,
             margemImprevistoMin: dia.margemImprevistoMin ?? 0,

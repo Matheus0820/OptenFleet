@@ -1,6 +1,7 @@
 // Lógica pura de planejamento (sem banco): monta a entrada do solver e interpreta o resultado.
 import { co2Kg, litrosConsumidos, arredondar } from '../utils/co2.js';
 import { TEMPO_SERVICO_PADRAO_MIN } from '../models/clientes.model.js';
+import { inferirTipoVeiculo } from '../models/frota.model.js';
 
 // Dias úteis de execução por horizonte (seg–sex): diário 1, semanal 5, mensal 22.
 export const DIAS_POR_HORIZONTE = { 'Diário': 1, 'Semanal': 5, 'Mensal': 22 };
@@ -248,6 +249,7 @@ export function interpretarResultado({
                 placa: v.placa,
                 modelo: v.modelo,
                 propulsao: v.propulsao ?? 'COMBUSTAO',
+                tipoVeiculo: inferirTipoVeiculo(v),
                 alturaMetros: v.alturaMetros ?? 1.85,
                 distanciaKm: arredondar(km),
                 tempoMin: r.tempoMin,

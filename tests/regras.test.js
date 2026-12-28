@@ -15,6 +15,7 @@ import {
 } from '../src/services/assinatura.service.js';
 import { montarBufferPlanilha } from '../src/services/planilha-relatorio.service.js';
 import { FrotaDto } from '../src/dtos/frota.dto.js';
+import { inferirTipoVeiculo } from '../src/models/frota.model.js';
 import { classificarSemaforoOcupacao } from '../src/services/jornada.service.js';
 import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service.js';
 import { detectarPropulsaoFipe, estimarFichaFipe } from '../src/services/fipe.service.js';
@@ -166,6 +167,10 @@ test('Fase 3 FrotaDto: veículo elétrico tem emissão zero e usa autonomiaBaseK
     assert.equal(diesel.emissaoCo2KgPorKm, 0.238);
     assert.equal(diesel.autonomiaKm, 800);
     assert.equal(diesel.emissoes.noxGPorKm, 0.08);
+    assert.equal(ev.tipoVeiculo, 'VAN');
+    assert.equal(inferirTipoVeiculo({ marca: 'Honda', modelo: 'CG 160 Cargo', alturaMetros: 1.15 }), 'MOTO');
+    assert.equal(inferirTipoVeiculo({ marca: 'Mercedes-Benz', modelo: 'Accelo 815', alturaMetros: 2.9 }), 'CAMINHAO');
+    assert.equal(inferirTipoVeiculo({ marca: 'BYD', modelo: 'Dolphin Mini', alturaMetros: 1.54 }), 'CARRO');
 });
 
 test('Fase 3 Catálogo PBEV & Semáforo de Ocupação: integridade da base e classificação de faixas', () => {

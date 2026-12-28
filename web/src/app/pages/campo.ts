@@ -5,8 +5,10 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import * as L from 'leaflet';
 import { mensagemErro } from '../core/api';
-import { AnaliseImprevistosResposta, DriverParada, DriverRoteiroResposta, ImprevistoVia, SugestaoDesvio, TipoImprevisto } from '../core/models';
+import { AnaliseImprevistosResposta, DriverParada, DriverRoteiroResposta, ImprevistoVia, SugestaoDesvio, TipoImprevisto, TipoVeiculo } from '../core/models';
 import { Modal } from '../shared/ui';
+
+const RAIO_GEOFENCE_CHEGADA_M = 80;
 
 const OPCOES_IMPREVISTO: { tipo: TipoImprevisto; rotulo: string; atraso: string }[] = [
   { tipo: 'OBRA', rotulo: 'Obra / Interdição', atraso: '+12 min' },
@@ -16,6 +18,46 @@ const OPCOES_IMPREVISTO: { tipo: TipoImprevisto; rotulo: string; atraso: string 
   { tipo: 'ALTURA_BLOQUEIO', rotulo: 'Via Bloqueada / Altura', atraso: '+25 min' },
 ];
 
+// Ícones vetoriais vistos de cima (top-down) estilo Google Maps / Waze conforme o tipo do veículo na frota
+function svgVeiculoTopDown(tipo: TipoVeiculo | undefined, cor: string): string {
+  switch (tipo) {
+    case 'MOTO':
+      return `<svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+        <rect x="13.5" y="3" width="5" height="6.5" rx="2.5" fill="#0f172a"/>
+        <rect x="13.5" y="22.5" width="5" height="6.5" rx="2.5" fill="#0f172a"/>
+        <path d="M8 11.5h16" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+        <rect x="11.5" y="8" width="9" height="15" rx="4.5" fill="${cor}" stroke="#ffffff" stroke-width="1.8"/>
+        <circle cx="16" cy="14" r="2.6" fill="#ffffff"/>
+      </svg>`;
+    case 'CAMINHAO':
+      return `<svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+        <rect x="8" y="3" width="16" height="8" rx="3" fill="${cor}" stroke="#ffffff" stroke-width="1.8"/>
+        <rect x="10.2" y="4.8" width="11.6" height="3.2" rx="1.2" fill="#e2e8f0"/>
+        <rect x="7" y="11.5" width="18" height="17.5" rx="2.5" fill="#f8fafc" stroke="${cor}" stroke-width="2"/>
+        <line x1="10" y1="15.5" x2="22" y2="15.5" stroke="#cbd5e1" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="10" y1="20" x2="22" y2="20" stroke="#cbd5e1" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="10" y1="24.5" x2="22" y2="24.5" stroke="#cbd5e1" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>`;
+    case 'VAN':
+      return `<svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+        <rect x="8.5" y="3.5" width="15" height="25" rx="4.5" fill="${cor}" stroke="#ffffff" stroke-width="2"/>
+        <path d="M11 8.5c0-1.2 1-2 2.2-2h5.6c1.2 0 2.2.8 2.2 2v3.5H11V8.5Z" fill="#e2e8f0"/>
+        <rect x="11" y="14" width="10" height="11" rx="2" fill="#ffffff" fill-opacity="0.22"/>
+        <circle cx="11.5" cy="5.3" r="1" fill="#fef08a"/>
+        <circle cx="20.5" cy="5.3" r="1" fill="#fef08a"/>
+      </svg>`;
+    default: // CARRO
+      return `<svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+        <rect x="9" y="4" width="14" height="24" rx="5.5" fill="${cor}" stroke="#ffffff" stroke-width="2"/>
+        <path d="M11.5 10.5c0-1.4 1.1-2.5 2.5-2.5h4c1.4 0 2.5 1.1 2.5 2.5v2.5h-9v-2.5Z" fill="#e2e8f0"/>
+        <rect x="12" y="14.5" width="8" height="6" rx="2" fill="#ffffff" fill-opacity="0.25"/>
+        <path d="M12 22h8v1.5c0 1-0.9 1.8-2 1.8h-4c-1.1 0-2-.8-2-1.8V22Z" fill="#cbd5e1"/>
+        <circle cx="11.5" cy="6" r="1" fill="#fef08a"/>
+        <circle cx="20.5" cy="6" r="1" fill="#fef08a"/>
+      </svg>`;
+  }
+}
+
 type EstiloMapaCampo = 'esmeralda' | 'midnight' | 'ruas';
 
 interface PosicaoGps {
@@ -23,6 +65,7 @@ interface PosicaoGps {
   lng: number;
   precisaoM: number;
   heading: number | null;
+  velocidadeKmh: number;
 }
 
 interface GeometriaCampo {
@@ -112,13 +155,16 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
       <div class="relative h-dvh w-screen overflow-hidden select-none"
            [class]="ehMidnight() ? 'bg-[#07151a] text-white' : 'bg-[#edf7f2] text-slate-900'">
 
-        <!-- MAPA 100% TELA CHEIA -->
-        <div #mapaCampoEl
-             class="opten-map absolute inset-0 h-full w-full"
-             [class.opten-map-esmeralda]="estiloMapa() === 'esmeralda'"
-             [class.opten-map-midnight]="estiloMapa() === 'midnight'"
-             [class.opten-map-ruas]="estiloMapa() === 'ruas'"
-             style="z-index: 1"></div>
+        <!-- MAPA 100% TELA CHEIA (COM PERSPECTIVA 3D NO MODO EM TRÂNSITO) -->
+        <div class="opten-map-stage absolute inset-0 h-full w-full" style="z-index: 1">
+          <div #mapaCampoEl
+               class="opten-map h-full w-full"
+               [class.opten-map-esmeralda]="estiloMapa() === 'esmeralda'"
+               [class.opten-map-midnight]="estiloMapa() === 'midnight'"
+               [class.opten-map-ruas]="estiloMapa() === 'ruas'"
+               [class.opten-map-transito]="modoTransito()"
+               [class.opten-map-normal]="!modoTransito()"></div>
+        </div>
 
         <!-- HUD SUPERIOR FLUTUANTE -->
         <header class="pointer-events-none absolute top-3 right-3 left-3 z-[450] mx-auto flex max-w-xl items-start justify-between gap-2">
@@ -208,6 +254,17 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
 
         <!-- BARRA FLUTUANTE DIREITA (FABs COM ÍCONES + LABELS) -->
         <aside class="absolute top-24 right-3 z-[450] flex flex-col items-end gap-2">
+          <!-- Modo Em Trânsito (Câmera 3D estilo Maps/Waze) -->
+          <button type="button" (click)="alternarModoTransito()" title="Alternar câmera Em Trânsito (3D) / Visão Livre (2D)"
+                  class="flex h-11 w-11 flex-col items-center justify-center rounded-2xl border shadow-lg backdrop-blur-md transition active:scale-95"
+                  [style.backgroundColor]="modoTransito() ? r.empresa.corPrimaria : ''"
+                  [class]="modoTransito()
+                    ? 'border-white/50 text-white'
+                    : (ehMidnight() ? 'border-emerald-900/70 bg-slate-950/90 text-emerald-300' : 'border-white/80 bg-white/94 text-slate-700')">
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            <span class="mt-0.5 text-[8px] font-black uppercase leading-none">{{ modoTransito() ? '3D On' : 'Nav 3D' }}</span>
+          </button>
+
           <!-- Seguir GPS -->
           <button type="button" (click)="acionarGps()" title="Centralizar e seguir minha localização GPS"
                   class="flex h-11 w-11 flex-col items-center justify-center rounded-2xl border shadow-lg backdrop-blur-md transition active:scale-95"
@@ -264,8 +321,36 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
           </button>
         </aside>
 
-        <!-- BOTTOM SHEET FLUTUANTE (OPÇÃO A) + BANNER DE RECÁLCULO ESTILO WAZE -->
+        <!-- BOTTOM SHEET FLUTUANTE (OPÇÃO A) + VELOCÍMETRO EM TRÂNSITO + BANNER DE RECÁLCULO ESTILO WAZE -->
         <section class="pointer-events-none absolute right-2.5 bottom-3 left-2.5 z-[460] mx-auto max-w-lg space-y-2">
+          <!-- Velocímetro + Selo do Veículo + Auto Check-in quando em modo Em Trânsito -->
+          @if (modoTransito()) {
+            <div class="pointer-events-none flex items-end justify-between gap-2 px-1">
+              <div class="pointer-events-auto flex items-center gap-2.5 rounded-2xl border px-3 py-2 shadow-xl backdrop-blur-md"
+                   [class]="ehMidnight() ? 'border-emerald-900/70 bg-slate-950/92 text-white' : 'border-white/85 bg-white/95 text-slate-900'">
+                <div class="flex h-10 w-10 flex-col items-center justify-center rounded-xl font-mono"
+                     [class]="ehMidnight() ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700'">
+                  <span class="text-sm font-black leading-none">{{ velocidadeAtualKmh() }}</span>
+                  <span class="text-[8px] font-bold uppercase">km/h</span>
+                </div>
+                <div class="leading-tight">
+                  <div class="flex items-center gap-1.5 text-[11px] font-black">
+                    <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-500"></span>
+                    Em Trânsito · {{ rotuloTipoVeiculo(r.dia.tipoVeiculo) }}
+                  </div>
+                  <div class="text-[10px] font-semibold opacity-70">
+                    {{ autoCheckinAtivo() ? 'Auto check-in ativo (≤ 80 m)' : 'Auto check-in pausado' }}
+                  </div>
+                </div>
+              </div>
+              <button type="button" (click)="sairModoTransito()"
+                      class="pointer-events-auto rounded-xl border px-3 py-2 text-[11px] font-extrabold shadow-lg backdrop-blur-md transition active:scale-95"
+                      [class]="ehMidnight() ? 'border-slate-700 bg-slate-900/92 text-slate-200' : 'border-white/85 bg-white/95 text-slate-700'">
+                Visão 2D
+              </button>
+            </div>
+          }
+
           <!-- Banner flutuante de desvio mais rápido (só aparece quando economiza tempo!) -->
           @if (sugestaoDesvioVisivel(); as sug) {
             <div class="pointer-events-auto rounded-2xl border border-amber-400/70 bg-slate-950/94 p-3.5 text-white shadow-2xl backdrop-blur-xl">
@@ -400,7 +485,7 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
 
                   <!-- 3 BOTÕES DE NAVEGAÇÃO GPS COM ÍCONES + LABELS -->
                   <div class="mt-3 grid grid-cols-3 gap-2">
-                    <a [href]="atual.links.waze" target="_blank" rel="noopener noreferrer"
+                    <a [href]="atual.links.waze" (click)="registrarNavegacaoExterna(atual.indice)" target="_blank" rel="noopener noreferrer"
                        class="flex items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-black transition active:scale-95"
                        [class]="ehMidnight()
                          ? 'border-cyan-800/80 bg-cyan-950/60 text-cyan-200 hover:bg-cyan-900/60'
@@ -408,7 +493,7 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
                       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
                       Waze
                     </a>
-                    <a [href]="atual.links.googleMaps" target="_blank" rel="noopener noreferrer"
+                    <a [href]="atual.links.googleMaps" (click)="registrarNavegacaoExterna(atual.indice)" target="_blank" rel="noopener noreferrer"
                        class="flex items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-black transition active:scale-95"
                        [class]="ehMidnight()
                          ? 'border-blue-800/80 bg-blue-950/60 text-blue-200 hover:bg-blue-900/60'
@@ -416,7 +501,7 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
                       <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
                       Maps
                     </a>
-                    <a [href]="atual.links.appleMaps" target="_blank" rel="noopener noreferrer"
+                    <a [href]="atual.links.appleMaps" (click)="registrarNavegacaoExterna(atual.indice)" target="_blank" rel="noopener noreferrer"
                        class="flex items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-black transition active:scale-95"
                        [class]="ehMidnight()
                          ? 'border-slate-700 bg-slate-800/90 text-slate-200 hover:bg-slate-700'
@@ -505,26 +590,39 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
                 </button>
               </div>
 
-              <!-- Seletor direto dos 3 temas Opt.en dentro da gaveta -->
-              <div class="flex items-center justify-between gap-2 border-b px-5 py-3"
+              <!-- Seletor direto dos 3 temas Opt.en + Auto Check-in dentro da gaveta -->
+              <div class="space-y-2.5 border-b px-5 py-3"
                    [class]="ehMidnight() ? 'border-slate-800 bg-slate-900/50' : 'border-gray-100 bg-gray-50/70'">
-                <span class="text-[10px] font-black uppercase tracking-wider opacity-60">Tema do Mapa</span>
-                <div class="inline-flex rounded-xl border p-0.5"
-                     [class]="ehMidnight() ? 'border-slate-700 bg-slate-900' : 'border-gray-200 bg-white'">
-                  <button type="button" (click)="definirTemaMapa('esmeralda')"
-                          class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
-                          [class]="estiloMapa() === 'esmeralda' ? 'bg-emerald-600 text-white' : 'opacity-70'">
-                    Esmeralda
-                  </button>
-                  <button type="button" (click)="definirTemaMapa('midnight')"
-                          class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
-                          [class]="estiloMapa() === 'midnight' ? 'bg-slate-800 text-emerald-300' : 'opacity-70'">
-                    Midnight
-                  </button>
-                  <button type="button" (click)="definirTemaMapa('ruas')"
-                          class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
-                          [class]="estiloMapa() === 'ruas' ? 'bg-slate-900 text-white' : 'opacity-70'">
-                    Ruas
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-black uppercase tracking-wider opacity-60">Tema do Mapa</span>
+                  <div class="inline-flex rounded-xl border p-0.5"
+                       [class]="ehMidnight() ? 'border-slate-700 bg-slate-900' : 'border-gray-200 bg-white'">
+                    <button type="button" (click)="definirTemaMapa('esmeralda')"
+                            class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                            [class]="estiloMapa() === 'esmeralda' ? 'bg-emerald-600 text-white' : 'opacity-70'">
+                      Esmeralda
+                    </button>
+                    <button type="button" (click)="definirTemaMapa('midnight')"
+                            class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                            [class]="estiloMapa() === 'midnight' ? 'bg-slate-800 text-emerald-300' : 'opacity-70'">
+                      Midnight
+                    </button>
+                    <button type="button" (click)="definirTemaMapa('ruas')"
+                            class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                            [class]="estiloMapa() === 'ruas' ? 'bg-slate-900 text-white' : 'opacity-70'">
+                      Ruas
+                    </button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <p class="text-[11px] font-bold">Auto Check-in por chegada GPS (≤ 80 m)</p>
+                    <p class="text-[10px] opacity-60">Marca chegada sozinho em trânsito ou ao voltar do Waze / Maps.</p>
+                  </div>
+                  <button type="button" (click)="alternarAutoCheckin()"
+                          class="rounded-full px-3 py-1 text-[10px] font-black transition"
+                          [class]="autoCheckinAtivo() ? 'bg-emerald-600 text-white' : 'bg-gray-200 text-gray-600 dark:bg-slate-800 dark:text-slate-300'">
+                    {{ autoCheckinAtivo() ? 'ATIVADO' : 'DESLIGADO' }}
                   </button>
                 </div>
               </div>
@@ -683,6 +781,8 @@ export class CampoPage implements OnInit, OnDestroy {
   gpsPos = signal<PosicaoGps | null>(null);
   gpsStatus = signal<'iniciando' | 'ativo' | 'negado' | 'indisponivel'>('iniciando');
   seguindoGps = signal(false);
+  modoTransito = signal(false);
+  autoCheckinAtivo = signal(this.lerAutoCheckinSalvo());
 
   opcoesImprevisto = OPCOES_IMPREVISTO;
 
@@ -711,10 +811,18 @@ export class CampoPage implements OnInit, OnDestroy {
   private ultimosBounds: [number, number][] = [];
   private watchId: number | null = null;
   private timerImprevistos: ReturnType<typeof setInterval> | null = null;
-  private ultimaPosGps: [number, number] | null = null;
+  private ultimaPosGps: { lat: number; lng: number; ts: number } | null = null;
   private timerToastTema: ReturnType<typeof setTimeout> | null = null;
+  private paradaAutoCheckinDisparada: number | null = null;
+  private navegouExternoParaParada: number | null = null;
+  private readonly aoMudarVisibilidade = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      this.verificarChegadaAoVoltar();
+    }
+  };
 
   ehMidnight = computed(() => this.estiloMapa() === 'midnight');
+  velocidadeAtualKmh = computed(() => Math.max(0, Math.round(this.gpsPos()?.velocidadeKmh ?? 0)));
 
   sugestaoDesvioVisivel = computed(() => {
     const sug = this.sugestaoDesvio();
@@ -752,15 +860,50 @@ export class CampoPage implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.token = this.route.snapshot.paramMap.get('token') ?? '';
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.aoMudarVisibilidade);
+    }
     this.carregar();
   }
 
   ngOnDestroy() {
     this.pararGps();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.aoMudarVisibilidade);
+    }
     if (this.timerImprevistos) clearInterval(this.timerImprevistos);
     if (this.timerToastTema) clearTimeout(this.timerToastTema);
     this.map?.remove();
     this.map = null;
+  }
+
+  private lerAutoCheckinSalvo(): boolean {
+    try {
+      const v = localStorage.getItem('opten.campo.autoCheckin');
+      return v === null ? true : v === 'true';
+    } catch {
+      return true;
+    }
+  }
+
+  alternarAutoCheckin() {
+    const novo = !this.autoCheckinAtivo();
+    this.autoCheckinAtivo.set(novo);
+    try { localStorage.setItem('opten.campo.autoCheckin', String(novo)); } catch { /* ignore */ }
+    this.notificarSucesso(novo ? 'Auto check-in GPS (≤ 80 m) ativado.' : 'Auto check-in GPS desligado.');
+  }
+
+  rotuloTipoVeiculo(t?: TipoVeiculo) {
+    switch (t) {
+      case 'MOTO': return 'Moto';
+      case 'VAN': return 'Van';
+      case 'CAMINHAO': return 'Caminhão';
+      default: return 'Carro';
+    }
+  }
+
+  registrarNavegacaoExterna(paradaIdx: number) {
+    this.navegouExternoParaParada = paradaIdx;
   }
 
   private lerTemaSalvo(): EstiloMapaCampo {
@@ -862,6 +1005,46 @@ export class CampoPage implements OnInit, OnDestroy {
     });
   }
 
+  private processarLeituraGps(pos: GeolocationPosition) {
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    const agora = Date.now();
+    let heading = pos.coords.heading !== null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null;
+    let velocidadeKmh = pos.coords.speed !== null && !Number.isNaN(pos.coords.speed) && pos.coords.speed >= 0
+      ? pos.coords.speed * 3.6
+      : 0;
+
+    if (this.ultimaPosGps) {
+      const dist = distanciaMetros([this.ultimaPosGps.lat, this.ultimaPosGps.lng], [lat, lng]);
+      const dtSeg = (agora - this.ultimaPosGps.ts) / 1000;
+      if (heading === null && dist >= 4) {
+        heading = anguloDirecaoGraus([this.ultimaPosGps.lat, this.ultimaPosGps.lng], [lat, lng]);
+      }
+      if (velocidadeKmh === 0 && dtSeg > 0.5 && dist >= 3) {
+        velocidadeKmh = Math.min(140, (dist / dtSeg) * 3.6);
+      }
+    }
+
+    this.ultimaPosGps = { lat, lng, ts: agora };
+    this.gpsStatus.set('ativo');
+    this.gpsPos.set({
+      lat,
+      lng,
+      precisaoM: Math.round(pos.coords.accuracy || 15),
+      heading,
+      velocidadeKmh,
+    });
+    this.desenharMarcadorGps();
+
+    if (this.modoTransito() && this.map) {
+      this.centralizarEmTransito(lat, lng);
+    } else if (this.seguindoGps() && this.map) {
+      this.map.panTo([lat, lng], { animate: true });
+    }
+
+    this.avaliarAutoCheckin(lat, lng);
+  }
+
   private iniciarGps() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       this.gpsStatus.set('indisponivel');
@@ -870,32 +1053,79 @@ export class CampoPage implements OnInit, OnDestroy {
     this.pararGps();
     this.gpsStatus.set('iniciando');
     this.watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        let heading = pos.coords.heading !== null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null;
-        if (heading === null && this.ultimaPosGps && distanciaMetros(this.ultimaPosGps, [lat, lng]) >= 5) {
-          heading = anguloDirecaoGraus(this.ultimaPosGps, [lat, lng]);
-        }
-        this.ultimaPosGps = [lat, lng];
-        this.gpsStatus.set('ativo');
-        this.gpsPos.set({
-          lat,
-          lng,
-          precisaoM: Math.round(pos.coords.accuracy || 15),
-          heading,
-        });
-        this.desenharMarcadorGps();
-        if (this.seguindoGps() && this.map) {
-          this.map.panTo([lat, lng], { animate: true });
-        }
-      },
+      (pos) => this.processarLeituraGps(pos),
       (err) => {
         this.gpsStatus.set(err.code === err.PERMISSION_DENIED ? 'negado' : 'indisponivel');
         this.seguindoGps.set(false);
       },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 },
     );
+  }
+
+  // Ao voltar do Waze / Google Maps para a aba do Opt.en, consulta o GPS na hora e faz auto check-in se já chegou!
+  private verificarChegadaAoVoltar() {
+    if (!this.autoCheckinAtivo() || typeof navigator === 'undefined' || !navigator.geolocation) return;
+    const d = this.dados();
+    const atual = this.paradaAtual();
+    if (!d || d.dia.statusExecucao !== 'EM_ANDAMENTO' || !atual || atual.statusExecucao !== 'PENDENTE') return;
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => this.processarLeituraGps(pos),
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 6000 },
+    );
+  }
+
+  private avaliarAutoCheckin(lat: number, lng: number) {
+    if (!this.autoCheckinAtivo() || this.enviando()) return;
+    const d = this.dados();
+    const atual = this.paradaAtual();
+    if (!d || d.dia.statusExecucao !== 'EM_ANDAMENTO' || !atual || atual.statusExecucao !== 'PENDENTE') return;
+    if (this.paradaAutoCheckinDisparada === atual.indice) return;
+
+    const dist = distanciaMetros([lat, lng], [atual.latitude, atual.longitude]);
+    if (dist <= RAIO_GEOFENCE_CHEGADA_M) {
+      this.paradaAutoCheckinDisparada = atual.indice;
+      const veioExterno = this.navegouExternoParaParada === atual.indice;
+      this.navegouExternoParaParada = null;
+      this.fazerCheckin(atual, true, veioExterno);
+    }
+  }
+
+  private centralizarEmTransito(lat: number, lng: number) {
+    if (!this.map) return;
+    const zoomAlvo = Math.max(this.map.getZoom(), 17);
+    // Posiciona o veículo no terço inferior da tela para dar mais visão da estrada à frente (estilo Google Maps/Waze)
+    const pt = this.map.project([lat, lng], zoomAlvo);
+    const deslocado = this.map.unproject([pt.x, pt.y - 75], zoomAlvo);
+    this.map.setView(deslocado, zoomAlvo, { animate: true });
+  }
+
+  alternarModoTransito() {
+    if (this.modoTransito()) {
+      this.sairModoTransito();
+      return;
+    }
+    this.modoTransito.set(true);
+    this.seguindoGps.set(true);
+    const gp = this.gpsPos();
+    const dep = this.dados()?.rota.deposito;
+    const alvo = gp
+      ? { lat: gp.lat, lng: gp.lng }
+      : (this.paradaAtual()
+        ? { lat: this.paradaAtual()!.latitude, lng: this.paradaAtual()!.longitude }
+        : (dep ? { lat: dep.latitude, lng: dep.longitude } : null));
+    if (alvo && this.map) {
+      this.centralizarEmTransito(alvo.lat, alvo.lng);
+    }
+    if (!gp) this.iniciarGps();
+    this.desenharMarcadorGps();
+  }
+
+  sairModoTransito() {
+    this.modoTransito.set(false);
+    this.seguindoGps.set(false);
+    setTimeout(() => this.map?.invalidateSize(), 200);
   }
 
   private pararGps() {
@@ -917,6 +1147,7 @@ export class CampoPage implements OnInit, OnDestroy {
   }
 
   enquadrarRota() {
+    this.modoTransito.set(false);
     this.seguindoGps.set(false);
     if (!this.map) return;
     const pts = [...this.ultimosBounds];
@@ -940,34 +1171,40 @@ export class CampoPage implements OnInit, OnDestroy {
     const gp = this.gpsPos();
     if (!gp || !this.map) return;
 
+    const d = this.dados();
+    const corMarca = d?.empresa.corPrimaria || '#10b981';
+    const tipoVeiculo = d?.dia.tipoVeiculo ?? 'CARRO';
+
+    // Calcula direção padrão olhando para a parada atual caso o veículo esteja parado (heading === null)
+    let rot = gp.heading ?? 0;
+    const atual = this.paradaAtual();
+    if (gp.heading === null && atual) {
+      rot = anguloDirecaoGraus([gp.lat, gp.lng], [atual.latitude, atual.longitude]);
+    }
+
     L.circle([gp.lat, gp.lng], {
-      radius: Math.min(Math.max(gp.precisaoM, 12), 180),
-      color: '#2563eb',
-      weight: 1,
+      radius: Math.min(Math.max(gp.precisaoM, 14), 160),
+      color: corMarca,
+      weight: 1.2,
       opacity: 0.35,
-      fillColor: '#3b82f6',
-      fillOpacity: 0.14,
+      fillColor: corMarca,
+      fillOpacity: 0.13,
       interactive: false,
     }).addTo(this.camadaGps);
 
-    const rot = gp.heading !== null ? gp.heading : 0;
-    const seta = gp.heading !== null
-      ? `<polygon points="12,4 16.5,16 12,13.5 7.5,16" fill="#ffffff" transform="rotate(${rot.toFixed(0)} 12 12)"/>`
-      : `<circle cx="12" cy="12" r="4" fill="#ffffff"/>`;
-
-    const iconeGps = L.divIcon({
+    const iconeVeiculo = L.divIcon({
       className: '',
-      iconSize: [28, 28],
-      iconAnchor: [14, 14],
-      html: `<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center">
-        <div class="opten-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;background:#3b82f6"></div>
-        <div style="position:relative;width:24px;height:24px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 4px 12px rgba(37,99,235,.55);display:flex;align-items:center;justify-content:center">
-          <svg width="18" height="18" viewBox="0 0 24 24">${seta}</svg>
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      html: `<div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center">
+        <div class="opten-pulse-ring" style="position:absolute;inset:4px;border-radius:9999px;background:${corMarca}"></div>
+        <div style="position:relative;width:38px;height:38px;border-radius:9999px;background:rgba(15,23,42,.88);border:2.5px solid #fff;box-shadow:0 6px 16px rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;transform:rotate(${rot.toFixed(1)}deg);transition:transform .35s linear">
+          ${svgVeiculoTopDown(tipoVeiculo, corMarca)}
         </div>
       </div>`,
     });
 
-    L.marker([gp.lat, gp.lng], { icon: iconeGps, zIndexOffset: 900, interactive: false }).addTo(this.camadaGps);
+    L.marker([gp.lat, gp.lng], { icon: iconeVeiculo, zIndexOffset: 950, interactive: false }).addTo(this.camadaGps);
   }
 
   private montarMapa() {
@@ -989,7 +1226,10 @@ export class CampoPage implements OnInit, OnDestroy {
       this.camadaRota.addTo(this.map);
       this.camadaImprevistos.addTo(this.map);
       this.camadaGps.addTo(this.map);
-      this.map.on('dragstart', () => this.seguindoGps.set(false));
+      this.map.on('dragstart', () => {
+        this.seguindoGps.set(false);
+        if (this.modoTransito()) this.modoTransito.set(false);
+      });
     }
 
     this.redesenharCamadaRota();
@@ -1279,24 +1519,37 @@ export class CampoPage implements OnInit, OnDestroy {
       next: (r) => {
         this.dados.set(r);
         this.enviando.set(false);
-        this.notificarSucesso('Rota iniciada! Boa viagem.');
+        this.notificarSucesso('Rota iniciada! Modo Em Trânsito ativado.');
         this.redesenharCamadaRota();
+        if (!this.modoTransito()) this.alternarModoTransito();
       },
       error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
     });
   }
 
-  fazerCheckin(p: DriverParada) {
+  fazerCheckin(p: DriverParada, automatico = false, veioDeAppExterno = false) {
     this.enviando.set(true);
     this.erro.set('');
     this.http.post<DriverRoteiroResposta>(`/api/v1/driver/${this.token}/paradas/${p.indice}/checkin`, {}).subscribe({
       next: (r) => {
         this.dados.set(r);
         this.enviando.set(false);
-        this.notificarSucesso(`Check-in em ${p.nome}`);
+        if (automatico) {
+          this.notificarSucesso(
+            veioDeAppExterno
+              ? `Chegada detectada no retorno do GPS! Check-in automático em ${p.nome}.`
+              : `Chegada detectada (≤ 80 m)! Check-in automático em ${p.nome}.`,
+          );
+        } else {
+          this.notificarSucesso(`Check-in em ${p.nome}`);
+        }
         this.redesenharCamadaRota();
       },
-      error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
+      error: (e) => {
+        if (automatico) this.paradaAutoCheckinDisparada = null;
+        this.erro.set(mensagemErro(e));
+        this.enviando.set(false);
+      },
     });
   }
 

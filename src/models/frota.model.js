@@ -3,6 +3,31 @@ import mongoose from 'mongoose';
 // Insumos: capacidade em itens/volumes. Pessoas: capacidade em passageiros (demo Opt.en).
 export const CATEGORIAS_VEICULO = ['Insumos', 'Pessoas'];
 export const PROPULSOES_VEICULO = ['COMBUSTAO', 'FLEX', 'GASOLINA', 'DIESEL', 'HIBRIDO', 'ELETRICO'];
+export const TIPOS_VEICULO = ['CARRO', 'MOTO', 'VAN', 'CAMINHAO'];
+
+export function inferirTipoVeiculo(v = {}) {
+    const explícito = String(v?.tipoVeiculo ?? '').trim().toUpperCase();
+    if (TIPOS_VEICULO.includes(explícito)) return explícito;
+
+    const texto = `${v?.marca ?? ''} ${v?.modelo ?? ''} ${v?.versao ?? ''}`.toLowerCase();
+    const altura = Number(v?.alturaMetros);
+    const cargaKg = Number(v?.capacidadeCargaKg);
+
+    if ((Number.isFinite(altura) && altura > 0 && altura <= 1.35)
+        || /\b(cg\s?\d|bros|biz|pop\s?\d|fazer|factor|lander|xtz|twister|nmax|pcx|scooter|moto|voltz|evs|cargo\s*160)\b/i.test(texto)) {
+        return 'MOTO';
+    }
+    if ((Number.isFinite(altura) && altura >= 2.55)
+        || (Number.isFinite(cargaKg) && cargaKg >= 2500)
+        || /\b(accelo|delivery|atego|actros|constellation|tector|caminh[aã]o|truck|vuc|ba[uú])\b/i.test(texto)) {
+        return 'CAMINHAO';
+    }
+    if ((Number.isFinite(altura) && altura >= 1.84)
+        || /\b(kangoo|fiorino|dobl[oò]|partner|berlingo|master|sprinter|ducato|transit|jumper|boxer|scudo|expert|jumpy|furg[aã]o|van|kombi|e-deliver)\b/i.test(texto)) {
+        return 'VAN';
+    }
+    return 'CARRO';
+}
 
 const positivo = (rotulo, min = 0) => ({
     type: Number,
@@ -20,6 +45,11 @@ const frotaSchema = new mongoose.Schema({
         type: String,
         enum: { values: PROPULSOES_VEICULO, message: 'Propulsão inválida.' },
         default: 'COMBUSTAO',
+    },
+    tipoVeiculo: {
+        type: String,
+        enum: { values: TIPOS_VEICULO, message: 'Tipo de veículo inválido (CARRO, MOTO, VAN ou CAMINHAO).' },
+        default: 'CARRO',
     },
     categoria: {
         type: String,
