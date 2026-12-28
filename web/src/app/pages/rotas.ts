@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, OnDestroy, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
@@ -33,51 +33,78 @@ interface ExportLinksDia {
   selector: 'app-rotas',
   imports: [FormsModule, DatePipe, DecimalPipe, Alerta, Modal, ConfirmModal, DatePickerPtBr, MapaRota],
   template: `
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">Planejamento de Rotas & Alocação de Equipes</h2>
-        <p class="text-xs text-gray-400">Otimização multi-custo com mapa interativo, alocação CP-SAT, Modo Campo e exportação multi-plataforma.</p>
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Rotas & Alocação</h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Planejamento multi-custo com mapa interativo, equipe alocada, Modo Campo e exportação multi-plataforma.</p>
       </div>
       @if (auth.temPermissao('rotas:gerar')) {
-        <button class="btn-dark" type="button" (click)="abrir()">+ Gerar Rota Otimizada</button>
+        <button class="btn-primary" type="button" (click)="abrir()">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Gerar Rota Otimizada
+        </button>
       }
     </div>
 
     <app-alerta [texto]="erro()" />
     <app-alerta [texto]="aviso()" tipo="aviso" />
 
+    <!-- Faixa compacta de 4 micro-KPIs -->
+    <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Rotas cadastradas</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ itens().length }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ totalDestinosAtendidos() }} paradas programadas</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Distância planejada</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ distanciaTotalKm() | number: '1.0-1' }} km</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Malha viária otimizada</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Custo operacional</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">R$ {{ custoTotalReais() | number: '1.2-2' }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Energia, combustível e equipe</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">CO₂ evitado</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400">{{ reducaoCo2TotalKg() | number: '1.0-1' }} kg</p>
+        <p class="mt-0.5 text-[11px] font-medium text-emerald-600/80 dark:text-emerald-400/80">Economia ambiental acumulada</p>
+      </div>
+    </div>
+
     <!-- CARD DE PROGRESSO EM BACKGROUND (SSE + ETA) -->
     @if (jobAtivo(); as job) {
-      <div class="mb-6 rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/30">
+      <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-white">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
               @if (job.status === 'ERRO') {
-                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
               } @else {
-                <svg class="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                <svg class="h-4.5 w-4.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
               }
             </span>
             <div>
-              <p class="text-sm font-black text-gray-900 dark:text-white">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">
                 {{ job.nome }}
-                <span class="ml-2 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-gray-900 dark:text-emerald-300">
+                <span class="ml-2 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-700 dark:bg-slate-900 dark:text-emerald-300">
                   {{ job.progressoPct }}%
                 </span>
               </p>
-              <p class="text-xs text-gray-600 dark:text-gray-300">{{ job.erroMensagem || job.etapaAtual }}</p>
+              <p class="text-xs text-slate-600 dark:text-slate-300">{{ job.erroMensagem || job.etapaAtual }}</p>
             </div>
           </div>
           <div class="text-right">
             @if (job.status !== 'ERRO' && job.status !== 'CONCLUIDA') {
-              <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Previsão de retorno (ETA)</p>
-              <p class="text-base font-black text-emerald-700 dark:text-emerald-300">~{{ job.etaSegundos }}s</p>
+              <p class="text-[11px] font-medium text-slate-500">Previsão (ETA)</p>
+              <p class="text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">~{{ job.etaSegundos }}s</p>
             } @else {
-              <button type="button" class="text-xs font-bold text-gray-500 hover:text-gray-800" (click)="jobAtivo.set(null)">Dispensar</button>
+              <button type="button" class="text-xs font-semibold text-slate-500 hover:text-slate-900" (click)="jobAtivo.set(null)">Dispensar</button>
             }
           </div>
         </div>
-        <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/80 dark:bg-gray-800">
+        <div class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/80 dark:bg-slate-800">
           <div class="h-full rounded-full transition-all duration-300"
                [class]="job.status === 'ERRO' ? 'bg-red-500' : 'bg-emerald-500'"
                [style.width.%]="job.progressoPct"></div>
@@ -85,49 +112,103 @@ interface ExportLinksDia {
       </div>
     }
 
-    <div class="card mt-4 overflow-x-auto">
+    <!-- Barra de busca e filtros -->
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="relative w-full max-w-xs">
+        <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text"
+               class="input py-2! pl-9! text-xs!"
+               [ngModel]="busca()"
+               (ngModelChange)="busca.set($event)"
+               placeholder="Buscar rota por nome…" />
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        @for (op of filtrosHorizonte; track op.id) {
+          <button type="button" (click)="filtroHorizonte.set(op.id)"
+                  class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
+                  [class]="filtroHorizonte() === op.id
+                    ? 'border-slate-900 bg-slate-900 text-white dark:border-emerald-500 dark:bg-emerald-600'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'">
+            {{ op.rotulo }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/90">
       <table class="w-full min-w-[780px] text-left text-sm">
-        <thead class="bg-gray-50 text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:bg-gray-800">
+        <thead class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
           <tr>
-            <th class="px-6 py-4">Nome da Rota</th>
-            <th class="px-6 py-4">Execução</th>
-            <th class="px-6 py-4">Destinos</th>
-            <th class="px-6 py-4">Distância</th>
-            <th class="px-6 py-4">Custo Total</th>
-            <th class="px-6 py-4">CO₂</th>
-            <th class="px-6 py-4"></th>
+            <th class="px-5 py-3">Rota</th>
+            <th class="px-5 py-3">Horizonte</th>
+            <th class="px-5 py-3">Cobertura</th>
+            <th class="px-5 py-3">Distância</th>
+            <th class="px-5 py-3">Custo total</th>
+            <th class="px-5 py-3">Emissão CO₂</th>
+            <th class="px-5 py-3 text-right">Ações</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
-          @for (r of itens(); track r.id) {
-            <tr class="cursor-pointer transition-colors hover:bg-gray-50/50 dark:hover:bg-gray-800/50" (click)="ver(r.id)">
-              <td class="px-6 py-4 font-black text-gray-800 dark:text-white">
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
+          @for (r of itensFiltrados(); track r.id) {
+            <tr class="cursor-pointer transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                [class]="detalhe()?.id === r.id ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''"
+                (click)="ver(r.id)">
+              <td class="px-5 py-3.5">
                 <div class="flex items-center gap-2">
-                  <span>{{ r.nome }}</span>
+                  <span class="font-semibold text-slate-900 dark:text-white">{{ r.nome }}</span>
                   @if (r.status && r.status !== 'CONCLUIDA') {
-                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                    <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums"
                           [class]="r.status === 'ERRO' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'">
                       {{ r.status === 'ERRO' ? 'Erro' : (r.progressoPct ?? 10) + '%' }}
                     </span>
                   }
                 </div>
-                <span class="block text-[10px] font-normal text-gray-400">desde {{ r.dataInicio | date: 'dd/MM/yyyy' : 'UTC' }}</span>
+                <span class="mt-0.5 block text-[11px] tabular-nums text-slate-400">Início em {{ r.dataInicio | date: 'dd/MM/yyyy' : 'UTC' }}</span>
               </td>
-              <td class="px-6 py-4"><span class="badge">{{ r.horizonte }}</span></td>
-              <td class="px-6 py-4 font-medium text-gray-500 dark:text-gray-400">{{ r.resumo.atendidos }}/{{ r.resumo.destinos }} pontos</td>
-              <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ r.resumo.distanciaKm | number: '1.0-1' }} km</td>
-              <td class="px-6 py-4 font-bold text-gray-800 dark:text-gray-200">R$ {{ (r.resumo.custoTotalReais ?? 0) | number: '1.2-2' }}</td>
-              <td class="px-6 py-4 font-black text-emerald-600 dark:text-emerald-400">{{ r.resumo.co2Kg | number: '1.0-1' }} kg</td>
-              <td class="px-6 py-4 text-right">
-                @if (auth.temPermissao('rotas:excluir')) {
-                  <button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + r.nome" (click)="pedirRemocao(r, $event)">
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
+              <td class="px-5 py-3.5">
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  <span class="h-1.5 w-1.5 rounded-full"
+                        [class]="r.horizonte === 'Diário' ? 'bg-emerald-500' : (r.horizonte === 'Semanal' ? 'bg-blue-500' : 'bg-amber-500')"></span>
+                  {{ r.horizonte }}
+                </span>
+              </td>
+              <td class="px-5 py-3.5">
+                <div class="flex items-center gap-2 tabular-nums">
+                  <div class="h-1.5 w-14 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div class="h-full rounded-full"
+                         [class]="r.resumo.atendidos >= r.resumo.destinos ? 'bg-emerald-500' : 'bg-amber-500'"
+                         [style.width.%]="r.resumo.destinos ? (r.resumo.atendidos / r.resumo.destinos) * 100 : 0"></div>
+                  </div>
+                  <span class="text-xs font-medium text-slate-700 dark:text-slate-300">{{ r.resumo.atendidos }}/{{ r.resumo.destinos }}</span>
+                </div>
+              </td>
+              <td class="px-5 py-3.5 text-xs tabular-nums text-slate-600 dark:text-slate-300">{{ r.resumo.distanciaKm | number: '1.0-1' }} km</td>
+              <td class="px-5 py-3.5 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">R$ {{ (r.resumo.custoTotalReais ?? 0) | number: '1.2-2' }}</td>
+              <td class="px-5 py-3.5 text-xs font-semibold tabular-nums"
+                  [class]="r.resumo.co2Kg === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'">
+                {{ r.resumo.co2Kg | number: '1.0-1' }} kg
+              </td>
+              <td class="px-5 py-3.5 text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" title="Abrir mapa e detalhes" [attr.aria-label]="'Abrir mapa de ' + r.nome" (click)="ver(r.id); $event.stopPropagation()"
+                          class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-400">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
                   </button>
-                }
+                  @if (auth.temPermissao('rotas:excluir')) {
+                    <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                            type="button" title="Remover rota" [attr.aria-label]="'Remover ' + r.nome" (click)="pedirRemocao(r, $event)">
+                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="7" class="px-8 py-8 text-center text-gray-400">Nenhuma rota gerada ainda.</td></tr>
+            <tr>
+              <td colspan="7" class="px-5 py-10 text-center text-xs text-slate-400">
+                {{ busca() || filtroHorizonte() !== 'TODAS' ? 'Nenhuma rota encontrada com os filtros aplicados.' : 'Nenhuma rota gerada ainda.' }}
+              </td>
+            </tr>
           }
         </tbody>
       </table>
@@ -159,44 +240,44 @@ interface ExportLinksDia {
         </div>
 
         <!-- KPIs EXECUTIVOS -->
-        <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-          <div class="card p-5">
-            <p class="label">Custo Total</p>
-            <p class="text-xl font-black text-gray-900 dark:text-white">R$ {{ (r.resumo.custoTotalReais ?? 0) | number: '1.2-2' }}</p>
-            <p class="mt-0.5 text-[10px] text-gray-400">Energ/Comb R$ {{ (r.resumo.custoEnergiaCombustivelReais ?? 0) | number: '1.0-0' }} · MO R$ {{ (r.resumo.custoMaoDeObraReais ?? 0) | number: '1.0-0' }}</p>
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/90">
+            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Custo total</p>
+            <p class="mt-1 text-lg font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">R$ {{ (r.resumo.custoTotalReais ?? 0) | number: '1.2-2' }}</p>
+            <p class="mt-0.5 text-[10px] tabular-nums text-slate-400">Energ/Comb R$ {{ (r.resumo.custoEnergiaCombustivelReais ?? 0) | number: '1.0-0' }} · MO R$ {{ (r.resumo.custoMaoDeObraReais ?? 0) | number: '1.0-0' }}</p>
           </div>
-          <div class="card p-5">
-            <p class="label">Distância</p>
-            <p class="text-xl font-black dark:text-white">{{ r.resumo.distanciaKm | number: '1.0-1' }} km</p>
-            <p class="mt-0.5 text-[10px] text-gray-400">{{ r.resumo.veiculosUsados }} veículo(s) · {{ r.resumo.atendidos }}/{{ r.resumo.destinos }} pts</p>
+          <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/90">
+            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Distância</p>
+            <p class="mt-1 text-lg font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ r.resumo.distanciaKm | number: '1.0-1' }} km</p>
+            <p class="mt-0.5 text-[10px] tabular-nums text-slate-400">{{ r.resumo.veiculosUsados }} veículo(s) · {{ r.resumo.atendidos }}/{{ r.resumo.destinos }} pts</p>
           </div>
-          <div class="card p-5">
-            <p class="label">Tempo & Jornada</p>
-            <p class="text-xl font-black dark:text-white">{{ tempo(r.resumo.tempoMin) }}</p>
-            <p class="mt-0.5 text-[10px] text-gray-400">{{ (r.resumo.horasDebitadasEquipe ?? 0) | number: '1.1-1' }}h debitadas c/ margem</p>
+          <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/90">
+            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Tempo & Jornada</p>
+            <p class="mt-1 text-lg font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ tempo(r.resumo.tempoMin) }}</p>
+            <p class="mt-0.5 text-[10px] tabular-nums text-slate-400">{{ (r.resumo.horasDebitadasEquipe ?? 0) | number: '1.1-1' }}h debitadas c/ margem</p>
           </div>
-          <div class="card p-5">
-            <p class="label">Energia / Comb.</p>
-            <p class="text-xl font-black dark:text-white">
+          <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/90">
+            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Energia / Comb.</p>
+            <p class="mt-1 text-lg font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
               @if ((r.resumo.kwhTotal ?? 0) > 0) { {{ r.resumo.kwhTotal | number: '1.1-1' }} kWh }
               @else { {{ r.resumo.litros | number: '1.1-1' }} L }
             </p>
-            <p class="mt-0.5 text-[10px] text-gray-400">
+            <p class="mt-0.5 text-[10px] text-slate-400">
               @if ((r.resumo.kwhTotal ?? 0) > 0 && r.resumo.litros > 0) { + {{ r.resumo.litros | number: '1.1-1' }} L comb. }
               @else if ((r.resumo.economiaEvReais ?? 0) > 0) { Economia EV: R$ {{ r.resumo.economiaEvReais | number: '1.2-2' }} }
               @else { Consumo estimado }
             </p>
           </div>
-          <div class="card p-5">
-            <p class="label">Emissões Multigás</p>
-            <p class="text-xl font-black dark:text-white">{{ r.resumo.co2Kg | number: '1.0-2' }} kg CO₂</p>
-            <p class="mt-0.5 text-[10px] text-gray-400">NOx {{ (r.resumo.noxG ?? 0) | number: '1.0-1' }}g · CO {{ (r.resumo.coG ?? 0) | number: '1.0-1' }}g</p>
+          <div class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/90">
+            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Emissões Multigás</p>
+            <p class="mt-1 text-lg font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ r.resumo.co2Kg | number: '1.0-2' }} kg CO₂</p>
+            <p class="mt-0.5 text-[10px] tabular-nums text-slate-400">NOx {{ (r.resumo.noxG ?? 0) | number: '1.0-1' }}g · CO {{ (r.resumo.coG ?? 0) | number: '1.0-1' }}g</p>
           </div>
-          <div class="rounded-3xl bg-emerald-500 p-5 text-white">
-            <p class="text-[10px] font-black uppercase tracking-widest opacity-80">CO₂ Evitado</p>
-            <p class="text-xl font-black">{{ r.resumo.reducaoCo2Kg | number: '1.0-1' }} kg</p>
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+            <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">CO₂ evitado</p>
+            <p class="mt-1 text-lg font-bold tracking-tight tabular-nums text-emerald-700 dark:text-emerald-300">{{ r.resumo.reducaoCo2Kg | number: '1.0-1' }} kg</p>
             @if ((r.resumo.economiaEvReais ?? 0) > 0) {
-              <p class="mt-0.5 text-[10px] font-bold opacity-90">R$ {{ r.resumo.economiaEvReais | number: '1.2-2' }} econ. EV</p>
+              <p class="mt-0.5 text-[10px] font-medium tabular-nums text-emerald-700/80 dark:text-emerald-400">R$ {{ r.resumo.economiaEvReais | number: '1.2-2' }} econ. EV</p>
             }
           </div>
         </div>
@@ -589,6 +670,30 @@ export class Rotas implements OnDestroy {
 
   f: { nome: string; horizonte: Horizonte; dataInicio: string } = { nome: '', horizonte: 'Semanal', dataInicio: hoje() };
   tempo = h;
+
+  busca = signal('');
+  filtroHorizonte = signal<'TODAS' | Horizonte>('TODAS');
+  readonly filtrosHorizonte: { id: 'TODAS' | Horizonte; rotulo: string }[] = [
+    { id: 'TODAS', rotulo: 'Todas' },
+    { id: 'Diário', rotulo: 'Diário' },
+    { id: 'Semanal', rotulo: 'Semanal' },
+    { id: 'Mensal', rotulo: 'Mensal' },
+  ];
+
+  totalDestinosAtendidos = computed(() => this.itens().reduce((s, r) => s + (r.resumo?.atendidos ?? 0), 0));
+  distanciaTotalKm = computed(() => this.itens().reduce((s, r) => s + (r.resumo?.distanciaKm ?? 0), 0));
+  custoTotalReais = computed(() => this.itens().reduce((s, r) => s + (r.resumo?.custoTotalReais ?? 0), 0));
+  reducaoCo2TotalKg = computed(() => this.itens().reduce((s, r) => s + (r.resumo?.reducaoCo2Kg ?? 0), 0));
+
+  itensFiltrados = computed(() => {
+    const q = this.busca().trim().toLowerCase();
+    const hor = this.filtroHorizonte();
+    return this.itens().filter((r) => {
+      if (hor !== 'TODAS' && r.horizonte !== hor) return false;
+      if (!q) return true;
+      return `${r.nome} ${r.horizonte}`.toLowerCase().includes(q);
+    });
+  });
 
   constructor() { this.carregar(); }
 

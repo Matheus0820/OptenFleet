@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
@@ -41,27 +41,73 @@ const formularioVazio = () => ({
   selector: 'app-servicos',
   imports: [FormsModule, Alerta, Modal, ConfirmModal],
   template: `
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="text-lg font-bold text-gray-800 dark:text-white">Tipos de Serviço</h2>
-        <p class="text-xs text-gray-400">Personalize serviços com duração padrão, prioridade de veículo (carga, equipe ou elétrico) e certificações mínimas.</p>
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Tipos de Serviço</h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Personalize serviços com duração padrão, prioridade de veículo e certificações mínimas da equipe.</p>
       </div>
       @if (auth.temPermissao('clientes:gerenciar')) {
-        <button class="btn-primary" type="button" (click)="abrir()">+ Novo Tipo de Serviço</button>
+        <button class="btn-primary" type="button" (click)="abrir()">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Novo Tipo de Serviço
+        </button>
       }
     </div>
 
     <app-alerta [texto]="erro()" />
 
-    <div class="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-      @for (s of itens(); track s.id) {
-        <div class="card flex flex-col justify-between rounded-[28px] p-6 transition-shadow hover:shadow-md">
+    <!-- Faixa compacta de 3 micro-KPIs -->
+    <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Serviços configurados</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ itens().length }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Disponíveis para roteirização</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Duração média padrão</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{{ duracaoMediaMin() }} min</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Tempo estimado por parada</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Prioridade elétrica</p>
+        <p class="mt-1 text-xl font-bold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400">{{ totalEletrico() }}</p>
+        <p class="mt-0.5 text-[11px] text-emerald-600/80 dark:text-emerald-400/80">Serviços com foco em zero CO₂</p>
+      </div>
+    </div>
+
+    <!-- Barra de busca e filtros -->
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="relative w-full max-w-xs">
+        <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text"
+               class="input py-2! pl-9! text-xs!"
+               [ngModel]="busca()"
+               (ngModelChange)="busca.set($event)"
+               placeholder="Buscar serviço ou certificação…" />
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        @for (op of filtrosPrioridade; track op.id) {
+          <button type="button" (click)="filtroPrioridade.set(op.id)"
+                  class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
+                  [class]="filtroPrioridade() === op.id
+                    ? 'border-slate-900 bg-slate-900 text-white dark:border-emerald-500 dark:bg-emerald-600'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'">
+            {{ op.rotulo }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      @for (s of itensFiltrados(); track s.id) {
+        <div class="relative flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white p-5 pl-6 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-slate-700">
+          <div class="absolute inset-y-0 left-0 w-1" [style.backgroundColor]="s.cor"></div>
           <div>
-            <div class="mb-4 flex items-start justify-between gap-3">
-              <div class="flex items-center gap-3">
-                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm"
+            <div class="mb-3.5 flex items-start justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white"
                      [style.backgroundColor]="s.cor">
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     @switch (s.icone) {
                       @case ('sun') { <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/> }
                       @case ('bolt') { <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/> }
@@ -73,8 +119,8 @@ const formularioVazio = () => ({
                   </svg>
                 </div>
                 <div class="min-w-0">
-                  <h3 class="truncate text-base font-black text-gray-800 dark:text-white">{{ s.nome }}</h3>
-                  <span class="mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  <h3 class="truncate text-sm font-semibold text-slate-900 dark:text-white">{{ s.nome }}</h3>
+                  <span class="mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
                         [class]="classePrioridade(s.veiculoPrioritario)">
                     @switch (s.veiculoPrioritario) {
                       @case ('ELETRICO') { <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg> }
@@ -86,11 +132,11 @@ const formularioVazio = () => ({
                 </div>
               </div>
               @if (auth.temPermissao('clientes:gerenciar')) {
-                <div class="flex items-center gap-1">
-                  <button class="p-1.5 text-gray-400 transition-colors hover:text-emerald-600 dark:hover:text-emerald-400" type="button" [attr.aria-label]="'Editar ' + s.nome" (click)="editar(s)">
+                <div class="flex shrink-0 items-center gap-1">
+                  <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" type="button" [attr.aria-label]="'Editar ' + s.nome" (click)="editar(s)">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                   </button>
-                  <button class="p-1.5 text-red-300 transition-colors hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + s.nome" (click)="alvoRemocao.set(s)">
+                  <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400" type="button" [attr.aria-label]="'Remover ' + s.nome" (click)="alvoRemocao.set(s)">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
                   </button>
                 </div>
@@ -98,46 +144,48 @@ const formularioVazio = () => ({
             </div>
 
             @if (s.descricao) {
-              <p class="mb-4 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{{ s.descricao }}</p>
+              <p class="mb-3.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{{ s.descricao }}</p>
             }
 
-            <div class="grid grid-cols-3 gap-2 rounded-2xl bg-gray-50/80 p-3 text-center dark:bg-gray-800/60">
+            <div class="grid grid-cols-3 gap-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 text-center tabular-nums dark:border-slate-800 dark:bg-slate-800/50">
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Duração</p>
-                <p class="text-sm font-black text-gray-800 dark:text-white">{{ s.duracaoPadraoMin }} min</p>
+                <p class="text-[10px] font-medium text-slate-400">Duração</p>
+                <p class="mt-0.5 text-xs font-bold text-slate-900 dark:text-white">{{ s.duracaoPadraoMin }} min</p>
               </div>
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Carga</p>
-                <p class="text-sm font-black text-gray-800 dark:text-white">{{ s.demandaCargaPadrao }} un.</p>
+                <p class="text-[10px] font-medium text-slate-400">Carga</p>
+                <p class="mt-0.5 text-xs font-bold text-slate-900 dark:text-white">{{ s.demandaCargaPadrao }} un.</p>
               </div>
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Equipe mín.</p>
-                <p class="text-sm font-black text-gray-800 dark:text-white">{{ s.equipeMinima.quantidade }} pess.</p>
+                <p class="text-[10px] font-medium text-slate-400">Equipe mín.</p>
+                <p class="mt-0.5 text-xs font-bold text-slate-900 dark:text-white">{{ s.equipeMinima.quantidade }} pess.</p>
               </div>
             </div>
           </div>
 
-          <div class="mt-4 space-y-2 border-t border-gray-100 pt-3.5 dark:border-gray-800">
+          <div class="mt-3.5 space-y-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
             @if (s.equipeMinima.funcoesObrigatorias.length) {
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[10px] font-bold uppercase text-gray-400">Funções:</span>
+                <span class="text-[10px] font-medium text-slate-400">Funções:</span>
                 @for (fn of s.equipeMinima.funcoesObrigatorias; track fn) {
-                  <span class="rounded-lg bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">{{ fn }}</span>
+                  <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ fn }}</span>
                 }
               </div>
             }
             @if (s.equipeMinima.habilidadesObrigatorias.length) {
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[10px] font-bold uppercase text-gray-400">Skills:</span>
+                <span class="text-[10px] font-medium text-slate-400">Certificações:</span>
                 @for (hb of s.equipeMinima.habilidadesObrigatorias; track hb) {
-                  <span class="rounded-lg bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{{ hb }}</span>
+                  <span class="rounded-md bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">{{ hb }}</span>
                 }
               </div>
             }
           </div>
         </div>
       } @empty {
-        <div class="card col-span-full p-8 text-center text-sm text-gray-400">Nenhum tipo de serviço cadastrado.</div>
+        <div class="col-span-full rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-400 dark:border-slate-800 dark:bg-slate-900/90">
+          {{ busca() || filtroPrioridade() !== 'TODOS' ? 'Nenhum tipo de serviço encontrado com os filtros aplicados.' : 'Nenhum tipo de serviço cadastrado.' }}
+        </div>
       }
     </div>
 
@@ -287,6 +335,32 @@ export class Servicos {
   editandoId = signal<string | null>(null);
   alvoRemocao = signal<TipoServico | null>(null);
   removendo = signal(false);
+
+  busca = signal('');
+  filtroPrioridade = signal<'TODOS' | VeiculoPrioritario>('TODOS');
+  readonly filtrosPrioridade: { id: 'TODOS' | VeiculoPrioritario; rotulo: string }[] = [
+    { id: 'TODOS', rotulo: 'Todos' },
+    { id: 'ELETRICO', rotulo: 'Elétrico' },
+    { id: 'CARGA', rotulo: 'Maior Carga' },
+    { id: 'PESSOAS', rotulo: 'Maior Equipe' },
+  ];
+
+  duracaoMediaMin = computed(() => {
+    const arr = this.itens();
+    return arr.length ? Math.round(arr.reduce((s, x) => s + (x.duracaoPadraoMin || 0), 0) / arr.length) : 0;
+  });
+  totalEletrico = computed(() => this.itens().filter((s) => s.veiculoPrioritario === 'ELETRICO').length);
+
+  itensFiltrados = computed(() => {
+    const q = this.busca().trim().toLowerCase();
+    const flt = this.filtroPrioridade();
+    return this.itens().filter((s) => {
+      if (flt !== 'TODOS' && s.veiculoPrioritario !== flt) return false;
+      if (!q) return true;
+      const hbs = (s.equipeMinima?.habilidadesObrigatorias ?? []).join(' ');
+      return `${s.nome} ${s.descricao ?? ''} ${hbs}`.toLowerCase().includes(q);
+    });
+  });
 
   f = formularioVazio();
   novaHabilidade = '';
