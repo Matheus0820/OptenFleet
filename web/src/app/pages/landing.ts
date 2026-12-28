@@ -1,91 +1,566 @@
-import { Component } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+
+interface TourItem {
+  id: 'dashboard' | 'campo' | 'planos';
+  aba: string;
+  titulo: string;
+  desc: string;
+  img: string;
+  pontos: string[];
+}
+
+const TOUR_ITENS: TourItem[] = [
+  {
+    id: 'dashboard',
+    aba: '1. Painel Executivo',
+    titulo: 'Painel Executivo Completo em Tempo Real',
+    desc: 'Acompanhe quanto sua empresa economiza todo mês, o desempenho das equipes em campo e a composição da frota em uma única tela clara — sem planilhas manuais.',
+    img: 'preview-dashboard.png',
+    pontos: [
+      'Visão imediata de economia mensal e emissões evitadas',
+      'Acompanhamento ao vivo das visitas concluídas e em andamento',
+      'Personalizado com a logo e as cores da sua empresa',
+    ],
+  },
+  {
+    id: 'campo',
+    aba: '2. Modo Campo 3D',
+    titulo: 'Roteiro Inteligente no Celular do Técnico',
+    desc: 'Envie o roteiro do dia pelo WhatsApp em 1 clique. O motorista abre direto no navegador — sem precisar baixar aplicativo — com GPS, alertas de via e integração Waze/Maps.',
+    img: 'preview-campo.png',
+    pontos: [
+      'Navegação em tela cheia com desvios inteligentes de trânsito',
+      'Check-in automático ao chegar no endereço do cliente',
+      'Registro imediato de conclusão ou motivo de ocorrência',
+    ],
+  },
+  {
+    id: 'planos',
+    aba: '3. Planos & Escala',
+    titulo: 'Comece Grátis e Escale Sem Surpresas',
+    desc: 'Inicie hoje no plano gratuito sem cadastrar cartão de crédito e amplie seus limites conforme sua frota e sua carteira de clientes crescem.',
+    img: 'preview-planos.png',
+    pontos: [
+      'Plano Gratuito permanente para começar sem risco',
+      'Upgrade instantâneo via Pix, Boleto ou Cartão',
+      'Descontos progressivos de até 25% na assinatura anual',
+    ],
+  },
+];
+
+const FAQS = [
+  {
+    p: 'Preciso instalar rastreador ou algum aparelho nos veículos?',
+    r: 'Não! O Opt.en Fleet funciona 100% na nuvem usando o próprio celular da equipe em campo. Você começa a operar em minutos, sem custo de hardware ou instalação.',
+  },
+  {
+    p: 'Meus técnicos e motoristas precisam baixar algum aplicativo?',
+    r: 'Não. Você gera o link do roteiro do dia e envia pelo WhatsApp. O técnico abre direto no navegador do celular e já navega pelo Google Maps ou Waze.',
+  },
+  {
+    p: 'Funciona para frota mista (carros, motos, vans, elétricos e combustão)?',
+    r: 'Sim! O sistema compara automaticamente o custo por km de gasolina, etanol, diesel e energia elétrica da sua região, priorizando sempre o menor custo operacional.',
+  },
+  {
+    p: 'Preciso cadastrar cartão de crédito para testar?',
+    r: 'Não. O plano Gratuito não exige cartão e não expira — você pode cadastrar sua operação, gerar rotas reais e só fazer upgrade quando precisar de mais volume.',
+  },
+  {
+    p: 'Posso usar a logo e as cores da minha própria empresa?',
+    r: 'Sim! Você personaliza o painel e os relatórios em PDF e Excel com a marca e as cores da sua empresa, entregando uma apresentação profissional para seus clientes.',
+  },
+];
 
 @Component({
   selector: 'app-landing',
-  imports: [RouterLink],
+  imports: [RouterLink, DecimalPipe],
+  styles: [`
+    @keyframes optenFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-5px); }
+    }
+    .opten-float { animation: optenFloat 4.2s ease-in-out infinite; }
+    .opten-float-delay { animation: optenFloat 4.8s ease-in-out 0.9s infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .opten-float, .opten-float-delay { animation: none !important; }
+    }
+  `],
   template: `
-    <main class="landing min-h-screen overflow-hidden text-slate-900">
-      <header class="mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
-        <a routerLink="/" class="flex items-center gap-3" aria-label="Opt.en Fleet — início">
-          <img src="logo.png" alt="Opt.en Fleet" class="h-11 w-11 object-contain rounded-[11px]" />
-          <span class="text-lg font-bold tracking-tight">Opt.en <span class="font-medium text-slate-500">Fleet</span></span>
-        </a>
-        <nav aria-label="Navegação principal" class="flex items-center gap-3 sm:gap-7">
-          <a class="hidden text-sm font-medium text-slate-600 transition hover:text-emerald-700 sm:inline" href="#produto">O produto</a>
-          <a routerLink="/login" class="nav-cta">Acessar plataforma</a>
-        </nav>
+    <div class="min-h-screen bg-white text-slate-900">
+      <!-- NAVBAR FIXA DE CONVERSÃO -->
+      <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm">
+        <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <a routerLink="/" class="flex items-center gap-2.5">
+            <img src="logo.png" alt="Opt.en Solution" class="h-9 w-9 rounded-xl border border-slate-200/80 bg-slate-50 object-contain p-1" />
+            <div>
+              <span class="block text-sm font-extrabold leading-none text-slate-900">
+                Opt.en <span class="font-medium text-emerald-600">Fleet</span>
+              </span>
+              <span class="mt-0.5 block text-[10px] font-semibold text-slate-400">por Opt.en Solution</span>
+            </div>
+          </a>
+
+          <nav class="hidden items-center gap-6 text-xs font-semibold text-slate-600 lg:flex" aria-label="Navegação da página">
+            <a href="#antes-depois" class="transition-colors hover:text-emerald-700">Benefícios</a>
+            <a href="#tour" class="transition-colors hover:text-emerald-700">Por dentro</a>
+            <a href="#calculadora" class="transition-colors hover:text-emerald-700">Calculadora</a>
+            <a href="#planos" class="transition-colors hover:text-emerald-700">Planos</a>
+            <a href="#faq" class="transition-colors hover:text-emerald-700">Dúvidas</a>
+          </nav>
+
+          <div class="flex items-center gap-2">
+            <a routerLink="/login" class="rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100">
+              Entrar
+            </a>
+            <a routerLink="/cadastro" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700">
+              <span>Começar Grátis</span>
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+            </a>
+          </div>
+        </div>
       </header>
 
-      <section class="hero mx-auto grid max-w-7xl items-center gap-12 px-6 pb-20 pt-10 lg:grid-cols-[.9fr_1.1fr] lg:px-10 lg:pb-28 lg:pt-16">
-        <div class="hero-copy">
-          <p class="hero-kicker"><span></span> Gestão de frota e rotas</p>
-          <h1>Rotas mais claras.<br><em>Operações no controle.</em></h1>
-          <p class="hero-description">Organize veículos, equipes, clientes e rotas em um só lugar. Tenha uma visão prática da operação para planejar cada dia com mais confiança.</p>
-          <div class="mt-8 flex flex-wrap items-center gap-4">
-            <a routerLink="/login" class="primary-cta">Conheça a plataforma <span aria-hidden="true">↗</span></a>
-            <a href="#produto" class="text-sm font-semibold text-slate-600 transition hover:text-emerald-700">Veja como funciona</a>
-          </div>
-          <p class="mt-5 text-xs text-slate-500">Acesso para equipes e gestores da operação.</p>
-        </div>
+      <!-- HERO DE ALTO IMPACTO COMERCIAL + PRINT REAL DO SISTEMA -->
+      <section class="border-b border-slate-100 bg-gradient-to-b from-[#f2fbf6] via-white to-white">
+        <div class="mx-auto grid max-w-6xl grid-cols-12 items-center gap-8 px-4 py-12 sm:px-6 lg:gap-12 lg:py-20">
+          <div class="col-span-12 space-y-5 lg:col-span-6">
+            <div class="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-bold text-emerald-800">
+              <svg class="h-3.5 w-3.5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
+              <span>Gestão de Frotas, Rotas e Equipes de Campo</span>
+            </div>
 
-        <div class="visual-wrap" aria-label="Ilustração de uma rota planejada em um mapa" role="img">
-          <div class="map-grid" aria-hidden="true"></div>
-          <svg class="route-map" viewBox="0 0 640 440" fill="none" aria-hidden="true">
-            <path class="road road-wide" d="M-20 87C90 132 119 53 212 91s123 119 217 62 122-87 238-44M-8 320c91-18 137-116 230-81s132 82 228 41 114-92 211-74M110-15c-7 100 69 138 39 220s-4 136 53 251M442-12c-37 85-10 139 50 185s42 111 10 174 13 86 46 113" stroke="#DCE9E3" stroke-width="18" stroke-linecap="round"/>
-            <path class="road" d="M-20 87C90 132 119 53 212 91s123 119 217 62 122-87 238-44M-8 320c91-18 137-116 230-81s132 82 228 41 114-92 211-74M110-15c-7 100 69 138 39 220s-4 136 53 251M442-12c-37 85-10 139 50 185s42 111 10 174 13 86 46 113" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-            <path class="route-line" d="M126 286C169 260 188 168 252 181s63 93 119 76 64-83 123-54" stroke="#15966A" stroke-width="5" stroke-linecap="round" stroke-dasharray="8 10"/>
-            <circle cx="126" cy="286" r="10" fill="#fff" stroke="#15966A" stroke-width="5"/><circle cx="494" cy="203" r="13" fill="#15966A" stroke="#fff" stroke-width="5"/>
-            <circle cx="252" cy="181" r="6" fill="#fff" stroke="#15966A" stroke-width="3"/><circle cx="371" cy="257" r="6" fill="#fff" stroke="#15966A" stroke-width="3"/>
-          </svg>
-          <div class="route-card route-card-top"><span class="route-icon">↗</span><span><b>Rota do dia</b><small>Paradas organizadas</small></span><span class="route-status">Planejada</span></div>
-          <div class="route-card route-card-bottom"><span class="truck-icon" aria-hidden="true">▰</span><span><b>Operação em foco</b><small>Rotas, equipe e frota</small></span><span class="live-dot" aria-label="Visão operacional"></span></div>
-          <div class="map-caption">Planejamento que conecta cada etapa</div>
+            <h1 class="text-3xl font-extrabold leading-[1.08] tracking-tight text-slate-950 sm:text-4xl lg:text-[44px]">
+              Reduza até <span class="text-emerald-600">30% o custo</span> da sua frota e atenda mais clientes todos os dias.
+            </h1>
+
+            <p class="text-sm leading-relaxed text-slate-600 sm:text-base">
+              Chega de montar rotas no achismo, gastar combustível à toa e perder tempo no WhatsApp. Planeje a semana inteira da sua equipe em <strong class="text-slate-900">2 minutos</strong> e acompanhe cada visita ao vivo.
+            </p>
+
+            <div class="flex flex-wrap gap-3 pt-1">
+              <a routerLink="/cadastro"
+                 class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-emerald-700">
+                <span>Começar Grátis Agora</span>
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+              </a>
+              <a href="#calculadora"
+                 class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-bold text-slate-800 transition-colors hover:bg-slate-50">
+                <svg class="h-4 w-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-5 5"/></svg>
+                <span>Simular Economia</span>
+              </a>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs font-medium text-slate-600">
+              <span class="inline-flex items-center gap-1.5">
+                <svg class="h-4 w-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                Sem cartão de crédito
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <svg class="h-4 w-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                Sem instalar rastreador
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <svg class="h-4 w-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                Pronto em 2 minutos
+              </span>
+            </div>
+          </div>
+
+          <!-- Print Real do Dashboard com Cards Flutuantes -->
+          <div class="relative col-span-12 lg:col-span-6">
+            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+              <div class="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50 px-3.5 py-2">
+                <span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>
+                <span class="ml-2 text-[10px] font-semibold text-slate-400">Opt.en Fleet · Painel ao Vivo</span>
+              </div>
+              <img src="preview-dashboard.png" alt="Painel executivo real do Opt.en Fleet" class="block h-auto w-full" />
+            </div>
+
+            <div class="opten-float absolute -bottom-4 -left-4 hidden items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xl sm:flex">
+              <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-5 5"/></svg>
+              </div>
+              <div>
+                <p class="text-[10px] font-semibold text-slate-500">Economia média mensal</p>
+                <p class="text-sm font-extrabold text-slate-900 tabular-nums">R$ 4.850 / mês</p>
+              </div>
+            </div>
+
+            <div class="opten-float-delay absolute -right-3 -top-4 hidden items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xl sm:flex">
+              <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+              </div>
+              <div>
+                <p class="text-[10px] font-semibold text-slate-500">Roteiro no celular</p>
+                <p class="text-xs font-extrabold text-emerald-700">Check-in automático</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section id="produto" class="product-section px-6 py-20 lg:px-10 lg:py-28">
-        <div class="mx-auto max-w-7xl">
-          <div class="section-heading"><p class="section-label">Uma visão integrada</p><h2>Do planejamento à rua,<br>tudo conversa.</h2><p>Reúna as informações essenciais para acompanhar a operação sem espalhar o trabalho por várias ferramentas.</p></div>
-          <div class="feature-grid mt-14">
-            <article class="feature feature-large">
-              <div class="feature-visual fleet-visual">
-                <div class="fleet-route" aria-hidden="true"></div>
-                <div class="fleet-pin pin-one" aria-hidden="true"></div>
-                <div class="fleet-pin pin-two" aria-hidden="true"></div>
-                <div class="fleet-pin pin-three" aria-hidden="true"></div>
-                <div class="fleet-label">Rotas Otimizadas</div>
-              </div>
-              <div class="feature-copy">
-                <span class="feature-number">01</span>
-                <h3>Planeje rotas com contexto</h3>
-                <p>Organize paradas e acompanhe distâncias, atendimentos e estimativas da operação em um só fluxo.</p>
-              </div>
-            </article>
-            <article class="feature"><div class="feature-visual records-visual"><div class="record-row"><span class="record-icon green">▰</span><span><b>Veículos</b><small>Frota cadastrada</small></span><span class="record-check">✓</span></div><div class="record-row"><span class="record-icon blue">⌖</span><span><b>Clientes</b><small>Pontos de atendimento</small></span><span class="record-check">✓</span></div><div class="record-row"><span class="record-icon amber">◎</span><span><b>Colaboradores</b><small>Equipe da operação</small></span><span class="record-check">✓</span></div></div><div class="feature-copy"><span class="feature-number">02</span><h3>Centralize sua operação</h3><p>Tenha veículos, clientes e colaboradores organizados em uma plataforma única.</p></div></article>
-            <article class="feature"><div class="feature-visual report-visual"><div class="report-head"><span>Resumo da operação</span><span class="report-period">Mensal</span></div><div class="report-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="report-legend"><span></span> Indicadores e relatórios</div></div><div class="feature-copy"><span class="feature-number">03</span><h3>Acompanhe os indicadores</h3><p>Consulte dados de rotas e relatórios para compreender o ritmo e os resultados planejados.</p></div></article>
+      <!-- FAIXA DE IMPACTO -->
+      <section class="bg-slate-900 text-white">
+        <div class="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-9 text-center sm:px-6 lg:grid-cols-4">
+          <div><p class="text-2xl font-extrabold text-emerald-400 tabular-nums sm:text-3xl">-30%</p><p class="mt-1 text-xs text-slate-300">em gastos de combustível</p></div>
+          <div><p class="text-2xl font-extrabold text-white tabular-nums sm:text-3xl">+35%</p><p class="mt-1 text-xs text-slate-300">mais atendimentos por dia</p></div>
+          <div><p class="text-2xl font-extrabold text-emerald-400 tabular-nums sm:text-3xl">2 min</p><p class="mt-1 text-xs text-slate-300">para montar as rotas da semana</p></div>
+          <div><p class="text-2xl font-extrabold text-white tabular-nums sm:text-3xl">R$ 0</p><p class="mt-1 text-xs text-slate-300">em rastreador ou hardware</p></div>
+        </div>
+      </section>
+
+      <!-- ANTES VS DEPOIS -->
+      <section id="antes-depois" class="bg-white py-16">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6">
+          <div class="mx-auto mb-10 max-w-2xl text-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Por que migrar hoje</span>
+            <h2 class="mt-1 text-2xl font-extrabold text-slate-950 sm:text-3xl">O que muda na sua empresa já na primeira semana</h2>
+          </div>
+
+          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div class="space-y-4 rounded-2xl border border-red-100 bg-red-50/40 p-6 sm:p-7">
+              <h3 class="text-sm font-extrabold text-red-700">Sem o Opt.en Fleet (Hoje)</h3>
+              <ul class="space-y-3 text-xs text-slate-700 sm:text-sm">
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  <span>Horas perdidas montando rotas manualmente em planilhas e mapas soltos.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  <span>Veículos cruzando a cidade inteira e queimando combustível à toa.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  <span>Precisar ligar ou mandar mensagem para saber se o técnico chegou no cliente.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  <span>Falta de relatórios claros para provar economia e produtividade.</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-6 sm:p-7">
+              <h3 class="text-sm font-extrabold text-emerald-800">Com o Opt.en Fleet</h3>
+              <ul class="space-y-3 text-xs text-slate-800 sm:text-sm">
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Rotas otimizadas em 1 clique, respeitando horários, carga e equipe ideal.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Escolha automática do veículo mais econômico (priorizando elétricos).</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Acompanhamento em tempo real pelo navegador do técnico, sem baixar app.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Relatórios prontos em PDF e Excel com a logo e as cores da sua empresa.</span>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="closing-section px-6 py-20 lg:px-10 lg:py-28"><div class="closing-inner mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 md:flex-row md:items-center"><div><p class="section-label">Sua operação, mais conectada</p><h2>Leve mais clareza<br>para cada rota.</h2></div><a routerLink="/login" class="closing-cta">Acessar a Opt.en Fleet <span aria-hidden="true">↗</span></a></div></section>
+      <!-- TOUR INTERATIVO COM PRINTS REAIS DO SISTEMA -->
+      <section id="tour" class="border-y border-slate-200/80 bg-[#f8fafc] py-16">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6">
+          <div class="mx-auto mb-8 max-w-2xl text-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Sistema por dentro</span>
+            <h2 class="mt-1 text-2xl font-extrabold text-slate-950 sm:text-3xl">Veja exatamente como sua equipe vai operar</h2>
+          </div>
 
-      <footer class="mx-auto flex max-w-7xl flex-col gap-3 px-6 py-7 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between lg:px-10"><span>© 2026 Opt.en Fleet</span><a href="https://optensolutions.vercel.app/" target="_blank" rel="noopener noreferrer" class="transition hover:text-emerald-700">Opten Solutions</a></footer>
-    </main>
-  `,
-  styles: `
-    :host{display:block}.landing{background:#f7faf8}.brand-mark{width:36px;height:36px;display:grid;place-items:center;background:#e9f6ee;color:#087e59;border-radius:11px}.brand-mark svg{width:22px;height:22px}.nav-cta{padding:11px 17px;border:1px solid #dce9e2;border-radius:7px;background:#fff;color:#087e59;font-size:13px;font-weight:700;transition:background .2s,border-color .2s}.nav-cta:hover{background:#eff8f3;border-color:#aad5be}.hero-copy{position:relative;z-index:1;animation:copy-arrive .7s ease-out both}.hero-kicker,.section-label{display:flex;align-items:center;gap:9px;color:#087e59;font-size:13px;font-weight:700}.hero-kicker span{width:8px;height:8px;border-radius:50%;background:#21a477;box-shadow:0 0 0 4px #dff1e8}.hero h1{margin:22px 0 0;font-size:clamp(2.8rem,5.3vw,5.2rem);font-weight:700;line-height:1.02;letter-spacing:-.065em}.hero h1 em{color:#16825d;font-style:normal}.hero-description{max-width:510px;margin-top:22px;color:#5e6c65;font-size:17px;line-height:1.75}.primary-cta,.closing-cta{display:inline-flex;align-items:center;gap:22px;padding:15px 19px;border-radius:7px;background:#087e59;color:#fff;font-size:14px;font-weight:700;box-shadow:0 10px 24px #087e5925;transition:transform .2s,background .2s}.primary-cta:hover,.closing-cta:hover{transform:translateY(-2px);background:#066d4c}.visual-wrap{position:relative;min-height:460px;border:1px solid #e4eee8;border-radius:20px;background:#edf5f0;overflow:hidden;box-shadow:0 24px 70px #20443413;animation:visual-arrive .9s .08s ease-out both}.map-grid{position:absolute;inset:0;background-image:linear-gradient(#fff8 1px,transparent 1px),linear-gradient(90deg,#fff8 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom right,#000,transparent 90%)}.route-map{position:absolute;width:100%;height:100%;inset:0}.route-line{animation:route-draw 1.8s .4s ease-out both}.route-card{position:absolute;z-index:2;display:flex;align-items:center;gap:11px;padding:14px 16px;border:1px solid #e7eee9;border-radius:10px;background:#fff;box-shadow:0 12px 30px #31534212}.route-card b,.record-row b{display:block;color:#24352c;font-size:12px}.route-card small,.record-row small{display:block;margin-top:3px;color:#839087;font-size:10px}.route-card-top{top:12%;left:7%}.route-card-bottom{right:5%;bottom:14%}.route-icon{display:grid;width:32px;height:32px;place-items:center;border-radius:8px;background:#e8f6ee;color:#16825d;font-size:19px}.route-status{margin-left:16px;padding:5px 8px;border-radius:20px;background:#eff8f2;color:#16825d;font-size:9px;font-weight:700}.truck-icon{display:grid;width:35px;height:35px;place-items:center;border-radius:9px;background:#f0f4f1;color:#4c6457}.live-dot{width:8px;height:8px;margin-left:18px;border-radius:50%;background:#3eb883;box-shadow:0 0 0 4px #e4f5eb}.map-caption{position:absolute;bottom:18px;left:22px;color:#718078;font-size:11px}.product-section{background:#fff}.section-heading{max-width:650px}.section-label{margin:0 0 15px}.section-heading h2,.closing-inner h2{margin:0;font-size:clamp(2.1rem,4vw,3.5rem);font-weight:700;line-height:1.08;letter-spacing:-.055em;color:#1d3027}.section-heading>p:last-child{max-width:530px;margin-top:17px;color:#6f7c75;font-size:15px;line-height:1.75}.feature-grid{display:grid;grid-template-columns:1.2fr .9fr .9fr;gap:22px}.feature{overflow:hidden;border:1px solid #e8eee9;border-radius:13px;background:#fff}.feature-visual{position:relative;height:210px;overflow:hidden;background:#f0f6f2}.feature-large .feature-visual{height:210px}.feature-copy{padding:22px 23px 25px}.feature-number{color:#16825d;font-size:11px;font-weight:700}.feature-copy h3{margin:12px 0 8px;color:#26382f;font-size:18px;font-weight:700;letter-spacing:-.025em}.feature-copy p{margin:0;color:#748078;font-size:13px;line-height:1.7}.fleet-visual{background-color:#edf5ef;background-image:linear-gradient(rgba(255,255,255,0.7) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.7) 1px,transparent 1px);background-size:34px 34px}
-.fleet-route{position:absolute;left:10%;top:20%;width:80%;height:60%;border:3px dashed #3ba477;border-radius:50%;opacity:0.4}
-.fleet-pin{position:absolute;width:14px;height:14px;border:3px solid #fff;border-radius:50%;background:#087e59;box-shadow:0 3px 10px rgba(8,126,89,0.3)}
-.pin-one{left:22%;top:58%}
-.pin-two{left:52%;top:32%}
-.pin-three{right:22%;top:54%}
-.fleet-label{position:absolute;bottom:16px;right:18px;padding:8px 12px;border:1px solid #d8e8e0;border-radius:8px;background:#fff;color:#087e59;font-size:11px;font-weight:600;box-shadow:0 4px 12px rgba(8,126,89,0.08)}.records-visual{display:flex;flex-direction:column;justify-content:center;gap:9px;padding:18px 22px;background:#f4f7f5}.record-row{display:flex;align-items:center;gap:10px;padding:10px 11px;border:1px solid #e9efeb;border-radius:7px;background:#fff}.record-row>span:nth-child(2){flex:1}.record-icon{display:grid;width:27px;height:27px;place-items:center;border-radius:6px;font-size:13px}.record-icon.green{background:#e9f6ee;color:#16825d}.record-icon.blue{background:#eef3fa;color:#6482ae}.record-icon.amber{background:#fbf3e6;color:#ba8e41}.record-check{color:#55a57e;font-size:13px}.report-visual{padding:21px 22px;background:#f4f7f5}.report-head{display:flex;justify-content:space-between;color:#44564b;font-size:10px;font-weight:700}.report-period{color:#87938c;font-weight:500}.report-bars{display:flex;height:105px;align-items:end;justify-content:space-between;gap:8px;padding:12px 7px 0;border-bottom:1px solid #dfe8e2}.report-bars i{width:9%;border-radius:4px 4px 0 0;background:#75bd98}.report-bars i:nth-child(1){height:34%}.report-bars i:nth-child(2){height:52%}.report-bars i:nth-child(3){height:43%}.report-bars i:nth-child(4){height:71%}.report-bars i:nth-child(5){height:59%}.report-bars i:nth-child(6){height:84%}.report-bars i:nth-child(7){height:67%}.report-bars i:nth-child(8){height:96%;background:#16825d}.report-legend{display:flex;align-items:center;gap:6px;margin-top:12px;color:#849088;font-size:9px}.report-legend span{width:7px;height:7px;border-radius:50%;background:#16825d}.closing-section{background:#edf5f0}.closing-cta{white-space:nowrap}.closing-inner h2{font-size:clamp(2.2rem,4vw,3.5rem)}
-    @keyframes copy-arrive{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}@keyframes visual-arrive{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes route-draw{from{stroke-dashoffset:180;opacity:.3}to{stroke-dashoffset:0;opacity:1}}
-    @media(max-width:900px){.feature-grid{grid-template-columns:1fr 1fr}.feature-large{grid-column:span 2}.visual-wrap{min-height:400px}.hero{padding-top:40px}}
-    @media(max-width:600px){.visual-wrap{min-height:310px;border-radius:14px}.route-card{gap:8px;padding:10px}.route-card-top{left:4%;top:9%}.route-card-bottom{right:4%;bottom:12%}.route-status{margin-left:2px}.feature-grid{grid-template-columns:1fr;gap:15px}.feature-large{grid-column:auto}.feature-visual,.feature-large .feature-visual{height:190px}.hero-description{font-size:15px}.hero{gap:34px}.closing-inner{align-items:flex-start}.closing-cta{padding:13px 15px}.brand-mark{width:32px;height:32px}}
-    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-    :host a:focus-visible{outline:3px solid #087e59;outline-offset:4px;border-radius:4px}
+          <div class="mb-9 flex flex-wrap justify-center gap-2">
+            @for (t of tourItens; track t.id) {
+              <button type="button" (click)="tourAtivo.set(t.id)"
+                      class="inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition-colors"
+                      [class]="tourAtivo() === t.id
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
+                @if (t.id === 'dashboard') {
+                  <svg class="h-4 w-4" [class]="tourAtivo() === t.id ? 'text-emerald-400' : 'text-emerald-600'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-5 5"/></svg>
+                } @else if (t.id === 'campo') {
+                  <svg class="h-4 w-4" [class]="tourAtivo() === t.id ? 'text-emerald-400' : 'text-emerald-600'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+                } @else {
+                  <svg class="h-4 w-4" [class]="tourAtivo() === t.id ? 'text-emerald-400' : 'text-emerald-600'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></svg>
+                }
+                <span>{{ t.aba }}</span>
+              </button>
+            }
+          </div>
+
+          @if (tourSelecionado(); as t) {
+            <div class="grid grid-cols-12 items-center gap-8">
+              <div class="col-span-12 space-y-4 lg:col-span-5">
+                <h3 class="text-xl font-extrabold text-slate-950">{{ t.titulo }}</h3>
+                <p class="text-sm leading-relaxed text-slate-600">{{ t.desc }}</p>
+                <ul class="space-y-2.5 text-xs text-slate-700 sm:text-sm">
+                  @for (pt of t.pontos; track pt) {
+                    <li class="flex items-start gap-2.5">
+                      <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                      <span>{{ pt }}</span>
+                    </li>
+                  }
+                </ul>
+                <a routerLink="/cadastro"
+                   class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700">
+                  <span>Testar na minha empresa</span>
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+                </a>
+              </div>
+              <div class="col-span-12 flex justify-center lg:col-span-7">
+                @if (t.id === 'campo') {
+                  <div class="w-full max-w-[260px] overflow-hidden rounded-[32px] border-[8px] border-slate-900 bg-slate-900 shadow-2xl">
+                    <div class="mx-auto my-1.5 h-1 w-14 rounded-full bg-slate-700"></div>
+                    <img [src]="t.img" [alt]="t.titulo" class="block h-auto w-full rounded-[22px]" />
+                  </div>
+                } @else {
+                  <div class="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+                    <img [src]="t.img" [alt]="t.titulo" class="block h-auto w-full" />
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+
+      <!-- CALCULADORA INTERATIVA DE ECONOMIA (ROI) -->
+      <section id="calculadora" class="bg-white py-16">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6">
+          <div class="grid grid-cols-12 items-center gap-8 rounded-3xl border border-slate-200 bg-slate-950 p-7 text-white sm:p-10">
+            <div class="col-span-12 space-y-5 lg:col-span-6">
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-5 5"/></svg>
+                Calculadora de Economia
+              </span>
+              <h2 class="text-2xl font-extrabold leading-tight sm:text-3xl">Descubra quanto sua empresa pode economizar por ano</h2>
+
+              <div class="space-y-4 pt-1">
+                <div>
+                  <div class="mb-1.5 flex justify-between text-xs">
+                    <label for="calcVeic" class="text-slate-300">Quantos veículos você opera?</label>
+                    <strong class="text-emerald-400 tabular-nums">{{ calcVeiculos() }} veículos</strong>
+                  </div>
+                  <input id="calcVeic" type="range" min="2" max="80" [value]="calcVeiculos()"
+                         (input)="calcVeiculos.set(+$any($event.target).value)"
+                         class="w-full cursor-pointer accent-emerald-500" />
+                </div>
+                <div>
+                  <div class="mb-1.5 flex justify-between text-xs">
+                    <label for="calcKm" class="text-slate-300">Média de km por veículo/dia</label>
+                    <strong class="text-emerald-400 tabular-nums">{{ calcKmDia() }} km/dia</strong>
+                  </div>
+                  <input id="calcKm" type="range" min="20" max="250" step="5" [value]="calcKmDia()"
+                         (input)="calcKmDia.set(+$any($event.target).value)"
+                         class="w-full cursor-pointer accent-emerald-500" />
+                </div>
+              </div>
+            </div>
+
+            <div class="col-span-12 space-y-5 rounded-2xl border border-white/10 bg-white/5 p-6 lg:col-span-6">
+              <div class="grid grid-cols-2 gap-4 tabular-nums">
+                <div>
+                  <p class="text-[11px] text-slate-400">Economia mensal estimada</p>
+                  <p class="mt-1 text-2xl font-extrabold text-emerald-400 sm:text-3xl">R$ {{ economiaMes() | number: '1.0-0' }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] text-slate-400">Economia em 12 meses</p>
+                  <p class="mt-1 text-2xl font-extrabold text-white sm:text-3xl">R$ {{ economiaAno() | number: '1.0-0' }}</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-slate-300">
+                <svg class="h-4 w-4 shrink-0 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Além de recuperar cerca de <strong class="text-white tabular-nums">{{ horasMes() }} horas/mês</strong> em planejamento e deslocamento.</span>
+              </div>
+
+              <a routerLink="/cadastro"
+                 class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-xs font-extrabold text-slate-950 transition-colors hover:bg-emerald-400">
+                <span>Quero economizar isso na minha frota</span>
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PLANOS COM DESCONTO PROGRESSIVO -->
+      <section id="planos" class="border-y border-slate-200/80 bg-[#f8fafc] py-16">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6">
+          <div class="mx-auto mb-9 max-w-2xl space-y-3 text-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Planos Transparentes</span>
+            <h2 class="text-2xl font-extrabold text-slate-950 sm:text-3xl">Comece grátis e cresça no seu ritmo</h2>
+            <div class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+              <button type="button" (click)="cicloAnual.set(false)"
+                      class="rounded-lg px-4 py-1.5 text-xs font-bold transition-colors"
+                      [class]="!cicloAnual() ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'">
+                Mensal
+              </button>
+              <button type="button" (click)="cicloAnual.set(true)"
+                      class="rounded-lg px-4 py-1.5 text-xs font-bold transition-colors"
+                      [class]="cicloAnual() ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'">
+                Anual (até -25%)
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            @for (p of planos(); track p.nome) {
+              <div class="flex flex-col justify-between rounded-2xl bg-white p-5"
+                   [class]="p.destaque ? 'border-2 border-emerald-600 shadow-lg' : 'border border-slate-200'">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-sm font-extrabold text-slate-900">{{ p.nome }}</span>
+                    @if (p.tag) {
+                      <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            [class]="p.destaque ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'">
+                        {{ p.tag }}
+                      </span>
+                    }
+                  </div>
+                  <div class="tabular-nums">
+                    <span class="text-2xl font-extrabold text-slate-950">R$ {{ p.preco }}</span>
+                    <span class="text-xs text-slate-400">/mês</span>
+                    <p class="mt-0.5 text-[11px] font-semibold text-emerald-700">{{ p.econ }}</p>
+                  </div>
+                  <ul class="space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                    @for (it of p.itens; track it) {
+                      <li class="flex items-start gap-2">
+                        <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span>{{ it }}</span>
+                      </li>
+                    }
+                  </ul>
+                </div>
+                <a routerLink="/cadastro"
+                   class="mt-5 block w-full rounded-xl py-2.5 text-center text-xs font-bold text-white transition-colors"
+                   [class]="p.destaque ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-900 hover:bg-slate-800'">
+                  {{ p.preco === 0 ? 'Criar conta grátis' : 'Começar com ' + p.nome }}
+                </a>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq" class="bg-white py-16">
+        <div class="mx-auto max-w-3xl px-4 sm:px-6">
+          <div class="mb-8 text-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Dúvidas Frequentes</span>
+            <h2 class="mt-1 text-2xl font-extrabold text-slate-950">Tudo o que você precisa saber antes de começar</h2>
+          </div>
+
+          <div class="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200">
+            @for (f of faqs; track f.p; let idx = $index) {
+              <div class="bg-white">
+                <button type="button" (click)="toggleFaq(idx)"
+                        class="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-xs font-bold text-slate-900 transition-colors hover:bg-slate-50 sm:text-sm">
+                  <span>{{ f.p }}</span>
+                  <svg class="h-4 w-4 shrink-0 text-slate-400 transition-transform" [class.rotate-180]="faqAberto() === idx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                @if (faqAberto() === idx) {
+                  <div class="px-5 pb-4 text-xs leading-relaxed text-slate-600 sm:text-sm">{{ f.r }}</div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+
+      <!-- CTA FINAL + RODAPÉ -->
+      <section class="bg-emerald-700 px-4 py-14 text-center text-white sm:px-6">
+        <div class="mx-auto max-w-2xl space-y-4">
+          <h2 class="text-2xl font-extrabold sm:text-3xl">Pronto para transformar a gestão da sua frota?</h2>
+          <p class="text-sm text-emerald-100">Crie sua conta gratuita agora mesmo e gere sua primeira rota otimizada em menos de 2 minutos.</p>
+          <a routerLink="/cadastro"
+             class="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg transition-colors hover:bg-emerald-50">
+            <span>Criar minha conta grátis</span>
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+          </a>
+        </div>
+      </section>
+
+      <footer class="bg-slate-950 text-slate-400">
+        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs sm:px-6">
+          <div class="flex items-center gap-2.5">
+            <img src="logo.png" alt="Opt.en Solution" class="h-6 w-6 rounded bg-white p-0.5 object-contain" />
+            <span>© 2026 Opt.en Solution · Todos os direitos reservados</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-5">
+            <a routerLink="/legal/termos" class="hover:text-white">Termos de Uso</a>
+            <a routerLink="/legal/privacidade" class="hover:text-white">Privacidade</a>
+            <a routerLink="/validar" class="hover:text-white">Validar Relatório</a>
+            <a routerLink="/login" class="hover:text-white">Entrar</a>
+          </div>
+        </div>
+      </footer>
+    </div>
   `,
 })
-export class Landing {}
+export class Landing {
+  tourItens = TOUR_ITENS;
+  faqs = FAQS;
+
+  tourAtivo = signal<'dashboard' | 'campo' | 'planos'>('dashboard');
+  cicloAnual = signal(true);
+  calcVeiculos = signal(10);
+  calcKmDia = signal(85);
+  faqAberto = signal(0);
+
+  tourSelecionado = computed(() => this.tourItens.find((t) => t.id === this.tourAtivo()) ?? this.tourItens[0]);
+
+  economiaMes = computed(() => Math.round(this.calcVeiculos() * this.calcKmDia() * 22 * 0.24 * 0.62));
+  economiaAno = computed(() => this.economiaMes() * 12);
+  horasMes = computed(() => Math.round(this.calcVeiculos() * 9.5));
+
+  planos = computed(() => {
+    const anual = this.cicloAnual();
+    return [
+      {
+        nome: 'Gratuito',
+        tag: 'Sem cartão',
+        preco: 0,
+        econ: 'Grátis para sempre',
+        itens: ['Até 2 veículos e 1 usuário', '5 rotas otimizadas/mês', 'Mapa interativo e tarifas regionais'],
+        destaque: false,
+      },
+      {
+        nome: 'Starter',
+        tag: anual ? '-15% no anual' : '',
+        preco: anual ? 127 : 149,
+        econ: anual ? 'Economize R$ 264/ano' : 'Cancele quando quiser',
+        itens: ['Até 5 veículos e 3 usuários', '30 rotas/mês (Diário e Semanal)', 'Relatórios PDF e Excel com sua logo'],
+        destaque: false,
+      },
+      {
+        nome: 'Pro',
+        tag: 'Mais escolhido',
+        preco: anual ? 279 : 349,
+        econ: anual ? 'Economize R$ 840/ano' : 'Ideal para equipes em campo',
+        itens: ['Até 20 veículos e 15 usuários', '200 rotas/mês + Modo Campo 3D', 'Personalização total da marca'],
+        destaque: true,
+      },
+      {
+        nome: 'Enterprise',
+        tag: anual ? '-25% no anual' : '',
+        preco: anual ? 674 : 899,
+        econ: anual ? 'Economize R$ 2.700/ano' : 'Operações de grande porte',
+        itens: ['Até 500 veículos e 200 usuários', 'Até 5.000 rotas/mês prioritárias', 'Atendimento dedicado e SLA'],
+        destaque: false,
+      },
+    ];
+  });
+
+  toggleFaq(idx: number) {
+    this.faqAberto.set(this.faqAberto() === idx ? -1 : idx);
+  }
+}
