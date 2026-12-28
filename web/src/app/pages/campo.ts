@@ -62,7 +62,16 @@ import { Alerta, Modal } from '../shared/ui';
 
           <!-- MINI-MAPA INTERATIVO -->
           <div class="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <div #mapaCampoEl class="h-52 w-full" style="z-index: 1"></div>
+            <div class="relative">
+              <div #mapaCampoEl class="opten-map h-56 w-full"
+                   [class.opten-map-clean]="!modoEscuroAtivo()"
+                   [class.opten-map-dark]="modoEscuroAtivo()"
+                   style="z-index: 1"></div>
+              <div class="pointer-events-none absolute top-2.5 left-2.5 z-[400] inline-flex items-center gap-1.5 rounded-xl bg-white/92 px-2.5 py-1 text-[10px] font-black text-gray-800 shadow-sm backdrop-blur-md dark:bg-gray-900/92 dark:text-white">
+                <span class="h-2 w-2 rounded-full" [style.backgroundColor]="r.empresa.corPrimaria"></span>
+                Opt.en Fleet Maps
+              </div>
+            </div>
             <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs text-gray-500 dark:text-gray-400">
               <span><strong class="text-gray-800 dark:text-white">{{ r.dia.modelo }}</strong> · {{ r.dia.placa }}</span>
               <span>{{ r.dia.distanciaKm | number: '1.0-1' }} km · {{ statusDiaRotulo(r.dia.statusExecucao) }}</span>
@@ -254,6 +263,10 @@ export class CampoPage implements OnInit, OnDestroy {
   private map: L.Map | null = null;
   private camada = L.layerGroup();
 
+  modoEscuroAtivo() {
+    return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  }
+
   paradaAtual = computed(() => {
     const d = this.dados();
     if (!d || d.progresso.indiceAtual === null) return null;
@@ -370,11 +383,23 @@ export class CampoPage implements OnInit, OnDestroy {
     this.http.get<{ fonte: string; coordenadas: [number, number][] }>(`/api/v1/driver/${this.token}/geometria`).subscribe({
       next: (g) => {
         if (g.coordenadas?.length >= 2) {
+          const viariaReal = g.fonte === 'osrm' || g.fonte === 'here';
+          if (viariaReal) {
+            L.polyline(g.coordenadas, {
+              color: this.modoEscuroAtivo() ? '#0f172a' : '#ffffff',
+              weight: 8,
+              opacity: 0.9,
+              lineJoin: 'round',
+              lineCap: 'round',
+            }).addTo(this.camada);
+          }
           L.polyline(g.coordenadas, {
             color: d.empresa.corPrimaria,
-            weight: 4,
-            opacity: 0.85,
-            dashArray: g.fonte === 'osrm' ? undefined : '6, 6',
+            weight: viariaReal ? 4.5 : 3.5,
+            opacity: 0.95,
+            dashArray: viariaReal ? undefined : '6, 6',
+            lineJoin: 'round',
+            lineCap: 'round',
           }).addTo(this.camada);
         }
       },

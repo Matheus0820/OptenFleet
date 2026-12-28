@@ -106,7 +106,7 @@ class RotaController {
                 ...(dia.paradas ?? []).map((p) => ({ lat: p.latitude, lng: p.longitude })),
                 ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
             ];
-            res.status(200).json(await RoutingProviderService.obterGeometriaTrecho(pontos));
+            res.status(200).json(await RoutingProviderService.obterGeometriaTrecho(pontos, { alturaMetros: dia.alturaMetros }));
         } catch (e) { next(e); }
     }
     static async exportarDia(req, res, next) {
@@ -132,7 +132,7 @@ class RotaController {
                     ...(dia.paradas ?? []).map((p) => ({ lat: p.latitude, lng: p.longitude })),
                     ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
                 ];
-                const geom = await RoutingProviderService.obterGeometriaTrecho(pontos);
+                const geom = await RoutingProviderService.obterGeometriaTrecho(pontos, { alturaMetros: dia.alturaMetros });
                 const gpx = gerarGpxRota(rota, diaIdx, geom.coordenadas);
                 res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
                 res.setHeader('Content-Disposition', `attachment; filename="${slug}.gpx"`);

@@ -7,6 +7,62 @@ const cacheMatrizes = new Map();
 const VELOCIDADE_MEDIA_KMH = 30;
 const FATOR_DESVIO = 1.3;
 const BLOCO_OSRM = 50;
+const SERVIDORES_OSRM_FALLBACK = [
+    'https://routing.openstreetmap.de/routed-car',
+    'https://router.project-osrm.org',
+];
+
+const FLEX_DECODING_TABLE = [
+    62, -1, -1, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, -1, -1, -1, -1, -1, -1, -1,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+    22, 23, 24, 25, -1, -1, -1, -1, 63, -1, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+    36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
+];
+
+// Decodificador compacto da Flexible Polyline oficial do HERE Routing v8.
+export function decodificarFlexiblePolyline(encoded) {
+    if (!encoded || typeof encoded !== 'string') return [];
+    let index = 0;
+    const decodeUnsigned = () => {
+        let result = 0n;
+        let shift = 0n;
+        while (index < encoded.length) {
+            const code = encoded.charCodeAt(index++) - 45;
+            const val = code >= 0 && code < FLEX_DECODING_TABLE.length ? FLEX_DECODING_TABLE[code] : -1;
+            if (val < 0) throw new Error('Flexible polyline inválida');
+            result |= BigInt(val & 0x1f) << shift;
+            if ((val & 0x20) === 0) break;
+            shift += 5n;
+        }
+        return result;
+    };
+    const toSigned = (v) => ((v & 1n) === 1n ? -((v >> 1n) + 1n) : (v >> 1n));
+
+    const version = Number(decodeUnsigned());
+    if (version !== 1) return [];
+    const header = Number(decodeUnsigned());
+    const precision = header & 0x0f;
+    const thirdDim = (header >> 4) & 0x07;
+    const factor = 10 ** precision;
+
+    const coords = [];
+    let lat = 0n;
+    let lng = 0n;
+    while (index < encoded.length) {
+        lat += toSigned(decodeUnsigned());
+        lng += toSigned(decodeUnsigned());
+        if (thirdDim) decodeUnsigned();
+        coords.push([Number(lat) / factor, Number(lng) / factor]);
+    }
+    return coords;
+}
+
+const listarServidoresOsrm = () => {
+    const lista = [env.osrmUrl, ...SERVIDORES_OSRM_FALLBACK]
+        .map((u) => String(u ?? '').trim().replace(/\/+$/, ''))
+        .filter(Boolean);
+    return [...new Set(lista)];
+};
 
 const haversineMetros = (a, b) => {
     const R = 6371000;
@@ -63,7 +119,10 @@ async function calcularOsrm(coords, baseUrl, fatorTransito) {
             const src = origens.map((_, idx) => idx).join(';');
             const dst = destinos.map((_, idx) => origens.length + idx).join(';');
             const url = `${baseUrl.replace(/\/+$/, '')}/table/v1/driving/${path}?sources=${src}&destinations=${dst}&annotations=duration,distance`;
-            const resp = await fetch(url, { signal: AbortSignal.timeout(12_000) });
+            const resp = await fetch(url, {
+                headers: { 'User-Agent': 'OptenFleet/1.0' },
+                signal: AbortSignal.timeout(12_000),
+            });
             if (!resp.ok) throw new Error(`OSRM HTTP ${resp.status}`);
             const data = await resp.json();
             if (data.code !== 'Ok') throw new Error(`OSRM ${data.code}`);
@@ -116,6 +175,54 @@ async function calcularHere(coords, apiKey, { alturaMaxCm, dataInicio }) {
         }
     }
     return { distM, tempoS, fonte: 'here' };
+}
+
+async function calcularGeometriaHere(pontos, apiKey, alturaMetros = 1.85) {
+    const alturaCm = Math.round((Number(alturaMetros) || 1.85) * 100);
+    const params = new URLSearchParams({
+        origin: `${pontos[0].lat},${pontos[0].lng}`,
+        destination: `${pontos[pontos.length - 1].lat},${pontos[pontos.length - 1].lng}`,
+        transportMode: alturaCm >= 260 ? 'truck' : 'car',
+        routingMode: 'fast',
+        return: 'polyline,summary,notices',
+        apiKey,
+    });
+    for (let i = 1; i < pontos.length - 1; i++) {
+        params.append('via', `${pontos[i].lat},${pontos[i].lng}`);
+    }
+    if (alturaCm >= 260) params.set('truck[height]', String(alturaCm));
+
+    const resp = await fetch(`https://router.hereapi.com/v8/routes?${params.toString()}`, {
+        signal: AbortSignal.timeout(10_000),
+    });
+    if (!resp.ok) throw new Error(`HERE route HTTP ${resp.status}`);
+    const data = await resp.json();
+    const sections = data?.routes?.[0]?.sections ?? [];
+    if (!sections.length) throw new Error('HERE sem seções');
+
+    const coordenadas = [];
+    let distM = 0;
+    let durS = 0;
+    const avisos = new Set();
+    for (const sec of sections) {
+        const pts = decodificarFlexiblePolyline(sec.polyline);
+        if (coordenadas.length && pts.length) pts.shift();
+        coordenadas.push(...pts);
+        distM += sec.summary?.length ?? 0;
+        durS += sec.summary?.duration ?? 0;
+        for (const n of sec.notices ?? []) {
+            if (n?.title) avisos.add(n.title);
+        }
+    }
+    if (coordenadas.length < 2) throw new Error('HERE geometria vazia');
+
+    return {
+        fonte: 'here',
+        coordenadas,
+        distanciaRealKm: arredondar(distM / 1000, 1),
+        duracaoRealMin: Math.round(durS / 60),
+        avisosVia: [...avisos],
+    };
 }
 
 class RoutingProviderService {
@@ -179,41 +286,70 @@ class RoutingProviderService {
         return { ...resultado, doCache: false, fatorTransito, alertasVia };
     }
 
-    // Retorna polilinha real das vias ([[lat, lng], ...]) para desenhar no mapa interativo (OSRM com cache e fallback direto).
-    static async obterGeometriaTrecho(pontos = []) {
+    // Retorna polilinha real das vias ([[lat, lng], ...]) para desenhar no mapa interativo (HERE -> OSRM redundante -> fallback).
+    static async obterGeometriaTrecho(pontos = [], { alturaMetros = 1.85 } = {}) {
         if (!Array.isArray(pontos) || pontos.length < 2) {
-            return { fonte: 'direta', coordenadas: [] };
+            return { fonte: 'direta', coordenadas: [], distanciaRealKm: 0, duracaoRealMin: 0, avisosVia: [] };
         }
+        const alturaCm = Math.round((Number(alturaMetros) || 1.85) * 100);
         const assinatura = pontos.map((p) => `${Number(p.lat).toFixed(5)},${Number(p.lng).toFixed(5)}`).join('|');
-        const chave = `geom:${crypto.createHash('sha1').update(assinatura).digest('hex')}`;
+        const chave = `geom:${alturaCm}:${crypto.createHash('sha1').update(assinatura).digest('hex')}`;
         const emCache = cacheMatrizes.get(chave);
         if (emCache && emCache.expiraEm > Date.now()) return emCache.dados;
 
         const fallback = {
             fonte: 'direta',
             coordenadas: pontos.map((p) => [Number(p.lat), Number(p.lng)]),
+            distanciaRealKm: null,
+            duracaoRealMin: null,
+            avisosVia: [],
         };
 
-        if (!env.osrmUrl) return fallback;
+        if (process.env.NODE_ENV === 'test') return fallback;
 
-        try {
-            const path = pontos.map((p) => `${p.lng},${p.lat}`).join(';');
-            const url = `${env.osrmUrl.replace(/\/+$/, '')}/route/v1/driving/${path}?overview=full&geometries=geojson`;
-            const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
-            if (!resp.ok) throw new Error(`OSRM route HTTP ${resp.status}`);
-            const data = await resp.json();
-            const coordsGeo = data?.routes?.[0]?.geometry?.coordinates;
-            if (!Array.isArray(coordsGeo) || coordsGeo.length < 2) throw new Error('Sem geometria');
-            const resultado = {
-                fonte: 'osrm',
-                coordenadas: coordsGeo.map(([lng, lat]) => [lat, lng]),
-            };
-            if (cacheMatrizes.size > 150) cacheMatrizes.delete(cacheMatrizes.keys().next().value);
-            cacheMatrizes.set(chave, { dados: resultado, expiraEm: Date.now() + CACHE_TTL_MS });
-            return resultado;
-        } catch {
-            return fallback;
+        // 1) HERE Routing v8 (trânsito ao vivo, obras e restrição vertical de caminhões/vans) quando configurado
+        if (env.hereApiKey) {
+            try {
+                const resHere = await calcularGeometriaHere(pontos, env.hereApiKey, alturaMetros);
+                if (cacheMatrizes.size > 150) cacheMatrizes.delete(cacheMatrizes.keys().next().value);
+                cacheMatrizes.set(chave, { dados: resHere, expiraEm: Date.now() + CACHE_TTL_MS });
+                return resHere;
+            } catch {
+                // segue para OSRM redundante
+            }
         }
+
+        // 2) OSRM (vias reais, sentidos de mão única, rotatórias e retornos viáveis) com redundância entre servidores
+        const path = pontos.map((p) => `${p.lng},${p.lat}`).join(';');
+        for (const base of listarServidoresOsrm()) {
+            try {
+                const url = `${base}/route/v1/driving/${path}?overview=full&geometries=geojson&continue_straight=false`;
+                const resp = await fetch(url, {
+                    headers: { 'User-Agent': 'OptenFleet/1.0' },
+                    signal: AbortSignal.timeout(8_000),
+                });
+                if (!resp.ok) continue;
+                const data = await resp.json();
+                const rota = data?.routes?.[0];
+                const coordsGeo = rota?.geometry?.coordinates;
+                if (!Array.isArray(coordsGeo) || coordsGeo.length < 2) continue;
+
+                const resultado = {
+                    fonte: 'osrm',
+                    coordenadas: coordsGeo.map(([lng, lat]) => [lat, lng]),
+                    distanciaRealKm: rota.distance ? arredondar(rota.distance / 1000, 1) : null,
+                    duracaoRealMin: rota.duration ? Math.round(rota.duration / 60) : null,
+                    avisosVia: [],
+                };
+                if (cacheMatrizes.size > 150) cacheMatrizes.delete(cacheMatrizes.keys().next().value);
+                cacheMatrizes.set(chave, { dados: resultado, expiraEm: Date.now() + CACHE_TTL_MS });
+                return resultado;
+            } catch {
+                // tenta o próximo servidor OSRM
+            }
+        }
+
+        return fallback;
     }
 }
 

@@ -37,3 +37,56 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* Estilo cartográfico personalizado Opt.en Fleet (White-Label + Clean/Dark) */
+.opten-map {
+  background-color: #eef2f6;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.opten-map-clean .leaflet-tile-pane {
+  filter: grayscale(42%) saturate(78%) contrast(1.04) brightness(1.03);
+  transition: filter .25s ease;
+}
+.opten-map-dark {
+  background-color: #0f172a;
+}
+.opten-map-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(94%) saturate(65%);
+  transition: filter .25s ease;
+}
+.opten-map-ruas .leaflet-tile-pane {
+  filter: none;
+  transition: filter .25s ease;
+}
+.opten-map .leaflet-popup-content-wrapper {
+  border-radius: 16px;
+  box-shadow: 0 12px 30px -6px rgba(15, 23, 42, .22);
+  border: 1px solid rgba(148, 163, 184, .22);
+  padding: 2px;
+}
+.opten-map .leaflet-popup-content {
+  margin: 12px 14px;
+}
+.opten-map .leaflet-control-attribution {
+  background: rgba(255, 255, 255, .82) !important;
+  backdrop-filter: blur(4px);
+  border-top-left-radius: 10px;
+  font-size: 9px;
+  color: #64748b;
+  padding: 2px 7px;
+}
+.opten-map-dark .leaflet-control-attribution {
+  background: rgba(15, 23, 42, .82) !important;
+  color: #94a3b8;
+}
+.opten-map-dark .leaflet-control-attribution a {
+  color: #cbd5e1;
+}
+@keyframes optenPulseRing {
+  0% { transform: scale(0.95); opacity: 0.75; }
+  70% { transform: scale(1.48); opacity: 0; }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+.opten-pulse-ring {
+  animation: optenPulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}

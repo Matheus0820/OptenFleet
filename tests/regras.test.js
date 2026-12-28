@@ -18,7 +18,7 @@ import { FrotaDto } from '../src/dtos/frota.dto.js';
 import { classificarSemaforoOcupacao } from '../src/services/jornada.service.js';
 import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service.js';
 import { detectarPropulsaoFipe, estimarFichaFipe } from '../src/services/fipe.service.js';
-import { fatorTransitoPorHorario } from '../src/services/routing-provider.service.js';
+import { decodificarFlexiblePolyline, fatorTransitoPorHorario } from '../src/services/routing-provider.service.js';
 import { estimarEtaSegundos } from '../src/services/rota-queue.service.js';
 import { gerarCsvParadas, gerarGpxRota, gerarTrechosGoogleMaps, montarTextoWhatsApp, urlAppleMaps, urlWaze } from '../src/services/exportacao-rota.service.js';
 import { hashDriverToken } from '../src/services/driver.service.js';
@@ -219,6 +219,11 @@ test('Fase 4 trânsito por horário e estimativa de ETA na fila de rotas', () =>
     const etaPequeno = estimarEtaSegundos({ numClientes: 5, numDias: 1, timeLimit: 10 });
     const etaGrande = estimarEtaSegundos({ numClientes: 40, numDias: 22, timeLimit: 20 });
     assert.ok(etaPequeno >= 3 && etaGrande > etaPequeno);
+
+    // Decodificação da Flexible Polyline oficial do HERE Routing v8 (exemplo oficial HERE)
+    const ptsHere = decodificarFlexiblePolyline('BFoz5xJ67i1B1B7PzIhaxL7Y');
+    assert.equal(ptsHere.length, 4);
+    assert.ok(Math.abs(ptsHere[0][0] - 50.10228) < 0.0001 && Math.abs(ptsHere[0][1] - 8.69821) < 0.0001);
 });
 
 test('Fase 5 exportação multi-plataforma: Google Maps em trechos (>9 paradas), Waze/Apple, CSV, GPX e hash Magic Link', () => {
