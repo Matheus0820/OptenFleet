@@ -5,6 +5,7 @@ web/.angular
 public/*
 !public/.gitkeep
 .git
+.vercel
 .env
 .env.*
 !.env.example

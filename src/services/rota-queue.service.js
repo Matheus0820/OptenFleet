@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { waitUntil } from '@vercel/functions';
 import Rota from '../models/rotas.model.js';
 import { logger } from '../utils/logger.js';
 
@@ -34,21 +35,31 @@ class RotaQueueService {
     }
 
     static enfileirar(rotaId, executorAsync) {
-        setImmediate(async () => {
-            try {
-                await executorAsync();
-            } catch (err) {
-                const msg = err?.message || 'Erro inesperado durante a geração da rota.';
-                logger.error({ err, rotaId: String(rotaId) }, 'Falha no job assíncrono de rota');
-                await this.atualizarProgresso(rotaId, {
-                    status: 'ERRO',
-                    progressoPct: 100,
-                    etapaAtual: 'Falha na geração',
-                    etaSegundos: 0,
-                    erroMensagem: msg,
-                });
-            }
+        const tarefa = new Promise((resolve) => {
+            setImmediate(async () => {
+                try {
+                    await executorAsync();
+                } catch (err) {
+                    const msg = err?.message || 'Erro inesperado durante a geração da rota.';
+                    logger.error({ err, rotaId: String(rotaId) }, 'Falha no job assíncrono de rota');
+                    await this.atualizarProgresso(rotaId, {
+                        status: 'ERRO',
+                        progressoPct: 100,
+                        etapaAtual: 'Falha na geração',
+                        etaSegundos: 0,
+                        erroMensagem: msg,
+                    });
+                } finally {
+                    resolve();
+                }
+            });
         });
+
+        try {
+            waitUntil(tarefa);
+        } catch {
+            // Fora do runtime da Vercel (execução local/Docker), o processo já permanece ativo.
+        }
     }
 }
 

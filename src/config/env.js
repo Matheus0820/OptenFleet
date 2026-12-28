@@ -36,8 +36,8 @@ export const env = {
     get isProd() { return this.nodeEnv === 'production'; },
     get port() { return Number(process.env.PORT) || 3000; },
     get jwtSecret() { return process.env.JWT_SECRET; },
-    get mongoUrl() { return process.env.MONGODB_URL; },
-    get redisUrl() { return (process.env.REDIS_URL || '').trim(); },
+    get mongoUrl() { return (process.env.MONGODB_URL || process.env.MONGODB_URI || '').trim(); },
+    get redisUrl() { return (process.env.REDIS_URL || process.env.KV_URL || '').trim(); },
     get pythonBin() { return detectarPython(); },
     get solverTimeLimit() { return Number(process.env.SOLVER_TIME_LIMIT) || 10; },
     // Servidor OSRM para matriz de distância/tempo. Vazio = usa estimativa haversine.
@@ -71,6 +71,8 @@ export const env = {
         const custom = (process.env.UPLOAD_DIR || '').trim();
         return custom ? path.resolve(ROOT_DIR, custom) : path.join(ROOT_DIR, 'uploads');
     },
+    get blobReadWriteToken() { return (process.env.BLOB_READ_WRITE_TOKEN || '').trim(); },
+    get useVercelBlob() { return Boolean(this.blobReadWriteToken || (process.env.BLOB_STORE_ID || '').trim()); },
     get publicAppUrl() { return (process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, ''); },
     get signingPrivateKeyPem() {
         const raw = (process.env.SIGNING_PRIVATE_KEY_PEM || '').trim();
@@ -112,7 +114,9 @@ export const env = {
 };
 
 export function validateEnv() {
-    const faltando = ['JWT_SECRET', 'MONGODB_URL'].filter((k) => !process.env[k]);
+    const faltando = [];
+    if (!env.jwtSecret) faltando.push('JWT_SECRET');
+    if (!env.mongoUrl) faltando.push('MONGODB_URL (ou MONGODB_URI)');
     if (faltando.length) {
         throw new Error(`Variáveis de ambiente obrigatórias ausentes: ${faltando.join(', ')}`);
     }

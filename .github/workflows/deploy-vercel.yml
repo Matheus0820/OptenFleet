@@ -1,0 +1,88 @@
+name: Deploy Production — Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vercel-production
+  cancel-in-progress: false
+
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  verify:
+    name: Verify Backend, Solver & Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Backend dependencies
+        run: npm ci
+
+      - name: Install Python OR-Tools
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r solver/requirements.txt
+
+      - name: Lint backend
+        run: npm run lint
+
+      - name: Run backend & solver tests
+        env:
+          PYTHON_BIN: .venv/bin/python
+          NODE_ENV: test
+        run: npm test
+
+      - name: Build Angular frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+  deploy:
+    name: Deploy to Vercel Production
+    runs-on: ubuntu-latest
+    needs: [verify]
+    environment:
+      name: production
+      url: ${{ steps.vercel_deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate required Vercel secrets
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Defina os secrets VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID nas configurações do repositório."
+            exit 1
+          fi
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel
+
+      - name: Pull Vercel production settings
+        run: vercel pull --yes --environment=production
+
+      - name: Deploy to Vercel Production
+        id: vercel_deploy
+        run: |
+          DEPLOY_URL=$(vercel deploy --prod --yes)
+          echo "url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+          echo "Deploy de produção concluído: $DEPLOY_URL"

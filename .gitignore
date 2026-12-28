@@ -148,3 +148,4 @@ web/dist
 web/.angular
 .venv
 __pycache__/
+.vercel

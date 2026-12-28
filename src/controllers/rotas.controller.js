@@ -37,26 +37,61 @@ class RotaController {
             res.setHeader('Connection', 'keep-alive');
             res.flushHeaders?.();
 
-            const enviar = (dados) => res.write(`data: ${JSON.stringify(dados)}\n\n`);
+            let encerrado = false;
+            let ultimoHash = '';
+            const enviar = (dados) => {
+                if (encerrado) return;
+                const hash = JSON.stringify({
+                    status: dados.status,
+                    progressoPct: dados.progressoPct,
+                    etapaAtual: dados.etapaAtual,
+                    etaSegundos: dados.etaSegundos,
+                    erroMensagem: dados.erroMensagem,
+                });
+                if (hash === ultimoHash) return;
+                ultimoHash = hash;
+                res.write(`data: ${JSON.stringify(dados)}\n\n`);
+            };
+
             enviar(atual);
 
             if (atual.status === 'CONCLUIDA' || atual.status === 'ERRO') {
+                encerrado = true;
                 return res.end();
             }
 
-            const cancelar = RotaQueueService.assinar(atual.id, (ev) => {
+            let cancelar = () => {};
+            const timers = [];
+            const finalizar = () => {
+                if (encerrado) return;
+                encerrado = true;
+                timers.forEach(clearInterval);
+                cancelar();
+                res.end();
+            };
+
+            cancelar = RotaQueueService.assinar(atual.id, (ev) => {
                 enviar(ev);
                 if (ev.status === 'CONCLUIDA' || ev.status === 'ERRO') {
-                    cancelar();
-                    res.end();
+                    finalizar();
                 }
             });
 
-            const heartbeat = setInterval(() => res.write(': ping\n\n'), 15_000);
-            req.on('close', () => {
-                clearInterval(heartbeat);
-                cancelar();
-            });
+            // Fallback multi-instância (serverless/Vercel): acompanha progresso persistido no MongoDB.
+            timers.push(setInterval(async () => {
+                try {
+                    const estado = await RotaService.obterStatus(atual.id, req.empresaId);
+                    enviar(estado);
+                    if (estado.status === 'CONCLUIDA' || estado.status === 'ERRO') {
+                        finalizar();
+                    }
+                } catch { /* ignora erro transitório de polling */ }
+            }, 1_500));
+
+            timers.push(setInterval(() => {
+                if (!encerrado) res.write(': ping\n\n');
+            }, 15_000));
+            req.on('close', finalizar);
         } catch (e) { next(e); }
     }
     static async gerar(req, res, next) {

@@ -3,6 +3,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import multer from 'multer';
 import sharp from 'sharp';
+import { del, put } from '@vercel/blob';
 import { env } from '../config/env.js';
 import { httpError } from '../utils/errors.js';
 
@@ -59,6 +60,9 @@ export const receberUploadImagem = (campo = 'arquivo') => (req, res, next) => {
 
 const sanitizarSegmento = (id) => String(id ?? '').replace(/[^a-zA-Z0-9_-]/g, '');
 
+const ehUrlVercelBlob = (url) => typeof url === 'string'
+    && /^https:\/\/[^/]*\.blob\.vercel-storage\.com\//.test(url);
+
 const resolverCaminhoSeguro = (url) => {
     if (!url || typeof url !== 'string' || !url.startsWith('/uploads/')) return null;
     const relativo = url.slice('/uploads/'.length);
@@ -97,6 +101,19 @@ export async function salvarImagemProcessada({ buffer, categoria, donoId }) {
 
     const donoLimpo = sanitizarSegmento(donoId) || 'geral';
     const nomeArquivo = `${perfil.prefixo}-${crypto.randomBytes(8).toString('hex')}.png`;
+
+    if (env.useVercelBlob) {
+        const blob = await put(`uploads/${perfil.subdir}/${donoLimpo}/${nomeArquivo}`, processada, {
+            access: 'public',
+            contentType: 'image/png',
+            addRandomSuffix: false,
+        });
+        return {
+            url: blob.url,
+            bytes: processada.length,
+        };
+    }
+
     const pasta = path.join(env.uploadDir, perfil.subdir, donoLimpo);
     await fs.mkdir(pasta, { recursive: true });
     await fs.writeFile(path.join(pasta, nomeArquivo), processada);
@@ -108,12 +125,25 @@ export async function salvarImagemProcessada({ buffer, categoria, donoId }) {
 }
 
 export async function removerArquivoPorUrl(url) {
+    if (ehUrlVercelBlob(url)) {
+        if (env.useVercelBlob) await del(url).catch(() => {});
+        return;
+    }
     const caminho = resolverCaminhoSeguro(url);
     if (!caminho) return;
     await fs.unlink(caminho).catch(() => {});
 }
 
 export async function lerBufferArquivoPorUrl(url) {
+    if (ehUrlVercelBlob(url)) {
+        try {
+            const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+            if (!resp.ok) return null;
+            return Buffer.from(await resp.arrayBuffer());
+        } catch {
+            return null;
+        }
+    }
     const caminho = resolverCaminhoSeguro(url);
     if (!caminho) return null;
     try {
