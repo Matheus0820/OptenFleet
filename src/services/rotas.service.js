@@ -210,17 +210,7 @@ class RotaService {
             });
         }
 
-        const opGlobal = config?.operacao ?? {};
-        const opEmpresa = empresa?.parametrosOperacao ?? {};
-        const configOperacao = {
-            ...opGlobal,
-            ...(opEmpresa.margemImprevistoPct !== null && opEmpresa.margemImprevistoPct !== undefined
-                ? { margemImprevistoPct: opEmpresa.margemImprevistoPct } : {}),
-            ...(opEmpresa.margemMinPorParada !== null && opEmpresa.margemMinPorParada !== undefined
-                ? { margemMinPorParada: opEmpresa.margemMinPorParada } : {}),
-            ...(opEmpresa.pesoCo2ReaisKg !== null && opEmpresa.pesoCo2ReaisKg !== undefined
-                ? { pesoCo2ReaisKg: opEmpresa.pesoCo2ReaisKg } : {}),
-        };
+        const configOperacao = { ...(config?.operacao ?? {}) };
 
         const entrada = montarEntrada({
             deposito,

@@ -313,38 +313,6 @@ const PALETAS = [
               }
             </div>
 
-            <!-- Parâmetros de Operação & Custo da Empresa -->
-            <div class="border-t border-gray-100 pt-5 dark:border-gray-800 space-y-3">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h4 class="text-xs font-black uppercase tracking-widest text-gray-400">Parâmetros de Operação & Custo</h4>
-                  <p class="mt-0.5 text-[11px] text-gray-400">Sobrescreva os parâmetros globais da Opten para esta empresa. Campos em branco seguem o padrão da plataforma.</p>
-                </div>
-                <button type="button" (click)="usarPadraoOptenOperacao()"
-                        class="text-[11px] font-bold text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
-                  Usar padrão Opten
-                </button>
-              </div>
-
-              <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
-                <div>
-                  <label class="label" for="margemPct">Margem de imprevistos (%)</label>
-                  <input id="margemPct" class="input" type="number" step="1" min="0" max="50" name="margemPct"
-                         [(ngModel)]="f.margemImprevistoPct" placeholder="Padrão: 15%" />
-                </div>
-                <div>
-                  <label class="label" for="margemParada">Margem por parada (min)</label>
-                  <input id="margemParada" class="input" type="number" step="1" min="0" max="60" name="margemParada"
-                         [(ngModel)]="f.margemMinPorParada" placeholder="Padrão: 10 min" />
-                </div>
-                <div>
-                  <label class="label" for="pesoCo2">Peso ambiental (R$/kg CO₂)</label>
-                  <input id="pesoCo2" class="input" type="number" step="0.05" min="0" max="10" name="pesoCo2"
-                         [(ngModel)]="f.pesoCo2ReaisKg" placeholder="Padrão: 0,45" />
-                </div>
-              </div>
-            </div>
-
             <!-- Base / Depósito -->
             <div class="border-t border-gray-100 pt-5 dark:border-gray-800">
               <h4 class="mb-3 text-xs font-black uppercase tracking-widest text-gray-400">Base / Depósito Operacional</h4>
@@ -412,9 +380,6 @@ export class EmpresaPage implements OnDestroy {
     modoPadrao: 'claro' as 'claro' | 'escuro',
     uf: 'RN',
     gasolinaPorLitro: 6.29, etanolPorLitro: 4.59, dieselPorLitro: 6.09, energiaKwh: 0.89,
-    margemImprevistoPct: null as number | null,
-    margemMinPorParada: null as number | null,
-    pesoCo2ReaisKg: null as number | null,
     depositoNome: '', urlMaps: '', latitude: -5.843444, longitude: -35.199407,
   };
 
@@ -443,9 +408,6 @@ export class EmpresaPage implements OnDestroy {
           etanolPorLitro: r.tarifas?.etanolPorLitro ?? 4.59,
           dieselPorLitro: r.tarifas?.dieselPorLitro ?? r.tarifas?.combustivelPorLitro ?? 6.09,
           energiaKwh: r.tarifas?.energiaKwh ?? 0.89,
-          margemImprevistoPct: r.parametrosOperacao?.margemImprevistoPct ?? null,
-          margemMinPorParada: r.parametrosOperacao?.margemMinPorParada ?? null,
-          pesoCo2ReaisKg: r.parametrosOperacao?.pesoCo2ReaisKg ?? null,
           depositoNome: r.deposito?.nome ?? 'Depósito Principal',
           urlMaps: '',
           latitude: r.deposito?.latitude ?? -5.843444,
@@ -492,12 +454,6 @@ export class EmpresaPage implements OnDestroy {
     });
   }
 
-  usarPadraoOptenOperacao() {
-    this.f.margemImprevistoPct = null;
-    this.f.margemMinPorParada = null;
-    this.f.pesoCo2ReaisKg = null;
-  }
-
   aoEnviarLogo(ev: Event, tipo: 'dashboard' | 'relatorio') {
     const input = ev.target as HTMLInputElement;
     const arquivo = input.files?.[0];
@@ -541,9 +497,6 @@ export class EmpresaPage implements OnDestroy {
     };
     if (this.f.urlMaps.trim()) deposito['urlMaps'] = this.f.urlMaps.trim();
 
-    const numOuNulo = (v: number | string | null | undefined) =>
-      v === null || v === undefined || v === '' ? null : Number(v);
-
     this.http.patch<EmpresaResumo>('/api/empresa', {
       nomeFantasia: this.f.nomeFantasia,
       razaoSocial: this.f.razaoSocial,
@@ -560,11 +513,6 @@ export class EmpresaPage implements OnDestroy {
         etanolPorLitro: Number(this.f.etanolPorLitro),
         dieselPorLitro: Number(this.f.dieselPorLitro),
         energiaKwh: Number(this.f.energiaKwh),
-      },
-      parametrosOperacao: {
-        margemImprevistoPct: numOuNulo(this.f.margemImprevistoPct),
-        margemMinPorParada: numOuNulo(this.f.margemMinPorParada),
-        pesoCo2ReaisKg: numOuNulo(this.f.pesoCo2ReaisKg),
       },
     }).subscribe({
       next: (r) => {

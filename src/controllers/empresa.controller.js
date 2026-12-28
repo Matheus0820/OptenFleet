@@ -93,7 +93,7 @@ class EmpresaController {
             const empresa = await Empresa.findById(req.empresaId);
             if (!empresa) throw naoEncontrado('Empresa');
 
-            const { nomeFantasia, razaoSocial, cnpj, deposito, tema, tarifas, parametrosOperacao } = req.body ?? {};
+            const { nomeFantasia, razaoSocial, cnpj, deposito, tema, tarifas } = req.body ?? {};
             if (nomeFantasia?.trim()) empresa.nomeFantasia = nomeFantasia.trim();
             if (razaoSocial?.trim()) empresa.razaoSocial = razaoSocial.trim();
             if (cnpj !== undefined) empresa.cnpj = cnpj?.trim() || null;
@@ -155,25 +155,6 @@ class EmpresaController {
                 }
                 if (tarifas.energiaKwh !== undefined) {
                     empresa.tarifas.energiaKwh = validarTarifa(tarifas.energiaKwh, 50, 'Tarifa de energia elétrica (kWh)');
-                }
-            }
-
-            if (parametrosOperacao && typeof parametrosOperacao === 'object') {
-                empresa.parametrosOperacao = empresa.parametrosOperacao ?? {};
-                const parseOpcional = (val, max, nome) => {
-                    if (val === null || val === '') return null;
-                    const n = Number(val);
-                    if (Number.isNaN(n) || n < 0 || n > max) throw httpError(400, `${nome} inválido.`);
-                    return n;
-                };
-                if (parametrosOperacao.margemImprevistoPct !== undefined) {
-                    empresa.parametrosOperacao.margemImprevistoPct = parseOpcional(parametrosOperacao.margemImprevistoPct, 50, 'Margem de imprevistos (%)');
-                }
-                if (parametrosOperacao.margemMinPorParada !== undefined) {
-                    empresa.parametrosOperacao.margemMinPorParada = parseOpcional(parametrosOperacao.margemMinPorParada, 60, 'Margem por parada (min)');
-                }
-                if (parametrosOperacao.pesoCo2ReaisKg !== undefined) {
-                    empresa.parametrosOperacao.pesoCo2ReaisKg = parseOpcional(parametrosOperacao.pesoCo2ReaisKg, 10, 'Peso ambiental (R$/kg CO2)');
                 }
             }
 
