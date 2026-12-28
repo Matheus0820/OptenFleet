@@ -307,6 +307,8 @@ class AuthController {
             res.status(200).json({
                 ...docs,
                 turnstileSiteKey: env.turnstileSiteKey || null,
+                captchaModo: config.seguranca.captchaModo,
+                captchaAtivo: Boolean(env.turnstileSiteKey && env.turnstileSecret && config.seguranca.captchaModo !== 'desativado'),
                 novosCadastrosAbertos: config.comercial.novosCadastrosAbertos,
                 diasTrialPadrao: config.comercial.diasTrialPadrao,
             });

@@ -1,17 +1,18 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { AuthBackdrop } from '../shared/auth-backdrop';
+import { TurnstileWidget } from '../shared/turnstile';
 import { Alerta, Modal, PasswordInput } from '../shared/ui';
 
 interface DocLegal { versao: string; conteudo: string }
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, RouterLink, AuthBackdrop, Alerta, Modal, PasswordInput],
+  imports: [FormsModule, RouterLink, AuthBackdrop, Alerta, Modal, PasswordInput, TurnstileWidget],
   template: `
     <app-auth-backdrop>
       <form class="space-y-4" (ngSubmit)="enviar()">
@@ -57,6 +58,12 @@ interface DocLegal { versao: string; conteudo: string }
           </div>
         }
 
+        @if (mostrarCaptcha()) {
+          <div class="pt-1">
+            <app-turnstile [siteKey]="turnstileSiteKey()!" (tokenChange)="captchaToken.set($event)" />
+          </div>
+        }
+
         <app-alerta [texto]="erro()" />
         <app-alerta [texto]="info()" tipo="aviso" />
 
@@ -92,12 +99,27 @@ export class Login implements OnInit {
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
 
+  @ViewChild(TurnstileWidget) turnstile?: TurnstileWidget;
+
   modoConvite = signal(false);
   enviando = signal(false);
   erro = signal('');
   info = signal('');
   docs = signal<{ termosUso: DocLegal; politicaPrivacidade: DocLegal } | null>(null);
   modalLegal = signal<{ titulo: string; versao: string; conteudo: string } | null>(null);
+  turnstileSiteKey = signal<string | null>(null);
+  captchaModo = signal<'desativado' | 'adaptativo' | 'sempre'>('adaptativo');
+  captchaToken = signal('');
+  exigirCaptchaAdaptativo = signal(false);
+  tentativasFalhas = 0;
+
+  mostrarCaptcha = computed(() => {
+    const key = this.turnstileSiteKey();
+    const modo = this.captchaModo();
+    if (!key || modo === 'desativado') return false;
+    if (modo === 'sempre' || this.modoConvite()) return true;
+    return this.exigirCaptchaAdaptativo();
+  });
 
   email = '';
   senha = '';
@@ -120,7 +142,11 @@ export class Login implements OnInit {
     }
 
     this.http.get<any>('/api/legal/documentos-ativos').subscribe({
-      next: (r) => this.docs.set({ termosUso: r.termosUso, politicaPrivacidade: r.politicaPrivacidade }),
+      next: (r) => {
+        this.docs.set({ termosUso: r.termosUso, politicaPrivacidade: r.politicaPrivacidade });
+        if (r.turnstileSiteKey) this.turnstileSiteKey.set(r.turnstileSiteKey);
+        if (r.captchaModo) this.captchaModo.set(r.captchaModo);
+      },
       error: () => {},
     });
   }
@@ -138,11 +164,25 @@ export class Login implements OnInit {
   enviar() {
     this.erro.set('');
     this.info.set('');
+    if (this.mostrarCaptcha() && !this.captchaToken()) {
+      this.erro.set('Conclua a verificação anti-bot (CAPTCHA) para continuar.');
+      return;
+    }
     this.enviando.set(true);
-    const falha = (e: unknown) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); };
+    const falha = (e: unknown) => {
+      const msg = mensagemErro(e);
+      this.erro.set(msg);
+      this.enviando.set(false);
+      this.tentativasFalhas += 1;
+      if (this.tentativasFalhas >= 2 || /captcha/i.test(msg)) {
+        this.exigirCaptchaAdaptativo.set(true);
+      }
+      this.turnstile?.reset();
+    };
 
+    const token = this.captchaToken() || undefined;
     if (!this.modoConvite()) {
-      this.auth.login(this.email, this.senha).subscribe({
+      this.auth.login(this.email, this.senha, token).subscribe({
         next: (r) => this.router.navigateByUrl(r.usuario.escopo === 'OPTEN_ADMIN' ? '/admin' : '/dashboard'),
         error: falha,
       });
@@ -151,6 +191,7 @@ export class Login implements OnInit {
         token: this.tokenConvite,
         senha: this.senha,
         aceiteTermos: this.aceiteTermos,
+        captchaToken: token,
       }).subscribe({
         next: () => {
           this.enviando.set(false);

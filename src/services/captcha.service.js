@@ -19,10 +19,14 @@ export async function verificarTurnstile(token, ip, { obrigatorio = false } = {}
         const resp = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            signal: AbortSignal.timeout(10_000),
             body,
         });
+        if (!resp.ok) {
+            throw httpError(503, 'Não foi possível validar o CAPTCHA no momento.');
+        }
         const data = await resp.json();
-        if (!data?.success) {
+        if (data?.success !== true) {
             throw httpError(400, 'Falha na validação do CAPTCHA. Tente novamente.');
         }
         return true;

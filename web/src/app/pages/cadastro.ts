@@ -1,17 +1,18 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { AuthBackdrop } from '../shared/auth-backdrop';
+import { TurnstileWidget } from '../shared/turnstile';
 import { Alerta, Modal, PasswordInput } from '../shared/ui';
 
 interface DocLegal { versao: string; conteudo: string }
 
 @Component({
   selector: 'app-cadastro',
-  imports: [FormsModule, RouterLink, AuthBackdrop, Alerta, Modal, PasswordInput],
+  imports: [FormsModule, RouterLink, AuthBackdrop, Alerta, Modal, PasswordInput, TurnstileWidget],
   template: `
     <app-auth-backdrop largura="largo">
       <form class="space-y-4" (ngSubmit)="criarConta()">
@@ -55,6 +56,12 @@ interface DocLegal { versao: string; conteudo: string }
           </span>
         </label>
 
+        @if (mostrarCaptcha()) {
+          <div class="pt-1">
+            <app-turnstile [siteKey]="turnstileSiteKey()!" (tokenChange)="captchaToken.set($event)" />
+          </div>
+        }
+
         <app-alerta [texto]="erro()" />
 
         <button class="btn-primary w-full justify-center py-2.5!" type="submit" [disabled]="enviando()">
@@ -89,14 +96,25 @@ export class CadastroPage implements OnInit {
   senha = '';
   aceiteTermos = false;
 
+  @ViewChild(TurnstileWidget) turnstile?: TurnstileWidget;
+
   enviando = signal(false);
   erro = signal('');
   docs = signal<{ termosUso: DocLegal; politicaPrivacidade: DocLegal } | null>(null);
   modalLegal = signal<{ titulo: string; versao: string; conteudo: string } | null>(null);
+  turnstileSiteKey = signal<string | null>(null);
+  captchaModo = signal<'desativado' | 'adaptativo' | 'sempre'>('adaptativo');
+  captchaToken = signal('');
+
+  mostrarCaptcha = computed(() => Boolean(this.turnstileSiteKey()) && this.captchaModo() !== 'desativado');
 
   ngOnInit() {
     this.http.get<any>('/api/legal/documentos-ativos').subscribe({
-      next: (r) => this.docs.set({ termosUso: r.termosUso, politicaPrivacidade: r.politicaPrivacidade }),
+      next: (r) => {
+        this.docs.set({ termosUso: r.termosUso, politicaPrivacidade: r.politicaPrivacidade });
+        if (r.turnstileSiteKey) this.turnstileSiteKey.set(r.turnstileSiteKey);
+        if (r.captchaModo) this.captchaModo.set(r.captchaModo);
+      },
       error: () => {},
     });
   }
@@ -113,6 +131,10 @@ export class CadastroPage implements OnInit {
 
   criarConta() {
     this.erro.set('');
+    if (this.mostrarCaptcha() && !this.captchaToken()) {
+      this.erro.set('Conclua a verificação anti-bot (CAPTCHA) para continuar.');
+      return;
+    }
     this.enviando.set(true);
     this.auth.onboardingEmpresa({
       nomeFantasia: this.nomeFantasia,
@@ -121,9 +143,14 @@ export class CadastroPage implements OnInit {
       email: this.email,
       senha: this.senha,
       aceiteTermos: this.aceiteTermos,
+      captchaToken: this.captchaToken() || undefined,
     }).subscribe({
       next: () => this.router.navigateByUrl('/dashboard'),
-      error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
+      error: (e) => {
+        this.erro.set(mensagemErro(e));
+        this.enviando.set(false);
+        this.turnstile?.reset();
+      },
     });
   }
 }
