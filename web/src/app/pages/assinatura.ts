@@ -88,8 +88,8 @@ import { Alerta, Modal } from '../shared/ui';
           </div>
         </div>
 
-        <!-- Grade dos 4 Planos (Gratuito + Starter + Pro + Enterprise) -->
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <!-- Grade dos 3 Planos (Starter + Pro + Enterprise) -->
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
           @for (p of r.planos; track p.id) {
             <div class="relative flex flex-col justify-between rounded-xl border bg-white p-5 transition-colors dark:bg-slate-900/90"
                  [class]="p.destaque ? 'border-emerald-500 ring-1 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800'">
@@ -98,8 +98,6 @@ import { Alerta, Modal } from '../shared/ui';
                   <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ p.nome }}</h3>
                   @if (r.empresa.plano === p.id && r.empresa.status === 'ATIVA') {
                     <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">Plano Atual</span>
-                  } @else if (p.gratuito) {
-                    <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Sem assinatura</span>
                   } @else if (p.destaque) {
                     <span class="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10.5px] font-semibold text-white">Mais Popular</span>
                   }
@@ -109,13 +107,11 @@ import { Alerta, Modal } from '../shared/ui';
                 <div class="mt-4 flex items-baseline gap-1 tabular-nums">
                   <span class="text-xs font-semibold text-slate-400">R$</span>
                   <span class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                    {{ p.gratuito ? 0 : (ciclo() === 'ANUAL' ? p.precoAnualMensal : p.precoMensal) }}
+                    {{ ciclo() === 'ANUAL' ? p.precoAnualMensal : p.precoMensal }}
                   </span>
                   <span class="text-xs text-slate-400">/mês</span>
                 </div>
-                @if (p.gratuito) {
-                  <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Grátis para sempre · sem cartão</p>
-                } @else if (ciclo() === 'ANUAL') {
+                @if (ciclo() === 'ANUAL') {
                   <p class="mt-1 text-[11px] font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
                     Anual: R$ {{ p.precoAnualTotal | number: '1.0-0' }} · economize R$ {{ (p.economiaAnualReais ?? 0) | number: '1.0-0' }}/ano (-{{ p.descontoAnualPct ?? r.descontoAnualPct }}%)
                   </p>
@@ -133,19 +129,11 @@ import { Alerta, Modal } from '../shared/ui';
                 </ul>
               </div>
 
-              @if (p.gratuito) {
-                <button type="button" (click)="ativarGratuito()"
-                        [disabled]="processando() || (r.empresa.plano === 'Gratuito' && r.empresa.status === 'ATIVA')"
-                        class="mt-5 w-full rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {{ r.empresa.plano === 'Gratuito' && r.empresa.status === 'ATIVA' ? 'Plano Gratuito Ativo' : 'Usar Plano Gratuito' }}
-                </button>
-              } @else {
-                <button type="button" (click)="abrirCheckout(p)"
-                        class="mt-5 w-full justify-center"
-                        [class]="p.destaque ? 'btn-primary' : 'btn-dark'">
-                  {{ r.empresa.plano === p.id && r.empresa.status === 'ATIVA' ? 'Renovar / Alterar Ciclo' : 'Assinar Plano ' + p.nome }}
-                </button>
-              }
+              <button type="button" (click)="abrirCheckout(p)"
+                      class="mt-5 w-full justify-center"
+                      [class]="p.destaque ? 'btn-primary' : 'btn-dark'">
+                {{ r.empresa.plano === p.id && r.empresa.status === 'ATIVA' ? 'Renovar / Alterar Ciclo' : 'Assinar Plano ' + p.nome }}
+              </button>
             </div>
           }
         </div>
@@ -313,24 +301,6 @@ export class AssinaturaPage implements OnInit {
     this.faturaGerada.set(null);
     this.formaPagamento = 'PIX';
     this.planoModal.set(p);
-  }
-
-  ativarGratuito() {
-    this.processando.set(true);
-    this.erro.set('');
-    this.sucesso.set('');
-    this.http.post<ResumoAssinaturaResposta>('/api/billing/plano-gratuito', {}).subscribe({
-      next: (r) => {
-        this.processando.set(false);
-        this.resumo.set(r);
-        this.sucesso.set('Plano Gratuito ativado sem necessidade de assinatura! Limites ajustados (2 veículos, 1 usuário, 5 rotas/mês).');
-        this.auth.sincronizarPerfil().subscribe({ error: () => {} });
-      },
-      error: (e) => {
-        this.processando.set(false);
-        this.erro.set(mensagemErro(e));
-      },
-    });
   }
 
   verFatura(fat: FaturaItem) {

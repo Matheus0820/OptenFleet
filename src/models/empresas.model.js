@@ -1,13 +1,12 @@
 import mongoose from 'mongoose';
 
 export const STATUS_EMPRESA = ['TRIAL', 'ATIVA', 'SUSPENSA'];
-export const PLANOS_EMPRESA = ['Gratuito', 'Starter', 'Pro', 'Enterprise'];
+export const PLANOS_EMPRESA = ['Starter', 'Pro', 'Enterprise'];
 
 export const LIMITES_POR_PLANO = {
-    Gratuito: { maxVeiculos: 2, maxUsuarios: 1, maxRotasMes: 5 },
-    Starter: { maxVeiculos: 5, maxUsuarios: 3, maxRotasMes: 30 },
-    Pro: { maxVeiculos: 20, maxUsuarios: 15, maxRotasMes: 200 },
-    Enterprise: { maxVeiculos: 500, maxUsuarios: 200, maxRotasMes: 5000 },
+    Starter: { maxVeiculos: 3, maxUsuarios: 2, maxRotasMes: 30 },
+    Pro: { maxVeiculos: 15, maxUsuarios: 10, maxRotasMes: 150 },
+    Enterprise: { maxVeiculos: 100, maxUsuarios: 50, maxRotasMes: 1000 },
 };
 
 const empresaSchema = new mongoose.Schema({
@@ -17,8 +16,8 @@ const empresaSchema = new mongoose.Schema({
     status: { type: String, enum: STATUS_EMPRESA, default: 'TRIAL' },
     plano: { type: String, enum: PLANOS_EMPRESA, default: 'Starter' },
     limites: {
-        maxVeiculos: { type: Number, default: 5, min: 1 },
-        maxUsuarios: { type: Number, default: 3, min: 1 },
+        maxVeiculos: { type: Number, default: 3, min: 1 },
+        maxUsuarios: { type: Number, default: 2, min: 1 },
         maxRotasMes: { type: Number, default: 30, min: 1 },
     },
     trialAte: { type: Date, default: null },

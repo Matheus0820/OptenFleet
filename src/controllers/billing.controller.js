@@ -75,20 +75,6 @@ class BillingController {
         } catch (e) { next(e); }
     }
 
-    static async ativarGratuito(req, res, next) {
-        try {
-            const resumo = await BillingService.ativarPlanoGratuito(req.empresaId);
-            await registrarAudit({
-                req,
-                acao: 'ATIVAR_PLANO_GRATUITO',
-                recurso: 'Empresa',
-                recursoId: req.empresaId,
-                detalhes: { plano: 'Gratuito' },
-            });
-            res.status(200).json(resumo);
-        } catch (e) { next(e); }
-    }
-
     static async webhookAsaas(req, res, next) {
         try {
             const tokenRecebido = req.headers['asaas-access-token'];

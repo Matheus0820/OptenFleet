@@ -65,7 +65,7 @@ const FAQS = [
   },
   {
     p: 'Preciso cadastrar cartão de crédito para testar?',
-    r: 'Não. O plano Gratuito não exige cartão e não expira — você pode cadastrar sua operação, gerar rotas reais e só fazer upgrade quando precisar de mais volume.',
+    r: 'Não. Ao criar sua conta você recebe 14 dias de teste gratuito (Trial) sem cartão de crédito para cadastrar sua operação, gerar rotas reais e escolher o plano ideal.',
   },
   {
     p: 'Posso usar a logo e as cores da minha própria empresa?',
@@ -397,7 +397,8 @@ const FAQS = [
         <div class="mx-auto max-w-6xl px-4 sm:px-6">
           <div class="mx-auto mb-9 max-w-2xl space-y-3 text-center">
             <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Planos Transparentes</span>
-            <h2 class="text-2xl font-extrabold text-slate-950 sm:text-3xl">Comece grátis e cresça no seu ritmo</h2>
+            <h2 class="text-2xl font-extrabold text-slate-950 sm:text-3xl">Planos pensados para cada fase da sua frota</h2>
+            <p class="text-xs text-slate-500">Todos os planos incluem 14 dias de teste grátis sem cartão de crédito.</p>
             <div class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
               <button type="button" (click)="cicloAnual.set(false)"
                       class="rounded-lg px-4 py-1.5 text-xs font-bold transition-colors"
@@ -412,26 +413,27 @@ const FAQS = [
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
             @for (p of planos(); track p.nome) {
-              <div class="flex flex-col justify-between rounded-2xl bg-white p-5"
+              <div class="flex flex-col justify-between rounded-2xl bg-white p-6"
                    [class]="p.destaque ? 'border-2 border-emerald-600 shadow-lg' : 'border border-slate-200'">
                 <div class="space-y-3">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-extrabold text-slate-900">{{ p.nome }}</span>
+                    <span class="text-base font-extrabold text-slate-900">{{ p.nome }}</span>
                     @if (p.tag) {
-                      <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                      <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
                             [class]="p.destaque ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'">
                         {{ p.tag }}
                       </span>
                     }
                   </div>
+                  <p class="text-xs text-slate-500">{{ p.subtitulo }}</p>
                   <div class="tabular-nums">
-                    <span class="text-2xl font-extrabold text-slate-950">R$ {{ p.preco }}</span>
+                    <span class="text-3xl font-extrabold text-slate-950">R$ {{ p.preco }}</span>
                     <span class="text-xs text-slate-400">/mês</span>
                     <p class="mt-0.5 text-[11px] font-semibold text-emerald-700">{{ p.econ }}</p>
                   </div>
-                  <ul class="space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                  <ul class="space-y-2 border-t border-slate-100 pt-3.5 text-xs text-slate-600">
                     @for (it of p.itens; track it) {
                       <li class="flex items-start gap-2">
                         <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
@@ -441,9 +443,9 @@ const FAQS = [
                   </ul>
                 </div>
                 <a routerLink="/cadastro"
-                   class="mt-5 block w-full rounded-xl py-2.5 text-center text-xs font-bold text-white transition-colors"
+                   class="mt-6 block w-full rounded-xl py-2.5 text-center text-xs font-bold text-white transition-colors"
                    [class]="p.destaque ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-900 hover:bg-slate-800'">
-                  {{ p.preco === 0 ? 'Criar conta grátis' : 'Começar com ' + p.nome }}
+                  Testar 14 dias grátis ({{ p.nome }})
                 </a>
               </div>
             }
@@ -526,35 +528,49 @@ export class Landing {
     const anual = this.cicloAnual();
     return [
       {
-        nome: 'Gratuito',
-        tag: 'Sem cartão',
-        preco: 0,
-        econ: 'Grátis para sempre',
-        itens: ['Até 2 veículos e 1 usuário', '5 rotas otimizadas/mês', 'Mapa interativo e tarifas regionais'],
-        destaque: false,
-      },
-      {
         nome: 'Starter',
+        subtitulo: 'Para pequenas operações saindo das planilhas.',
         tag: anual ? '-15% no anual' : '',
-        preco: anual ? 127 : 149,
-        econ: anual ? 'Economize R$ 264/ano' : 'Cancele quando quiser',
-        itens: ['Até 5 veículos e 3 usuários', '30 rotas/mês (Diário e Semanal)', 'Relatórios PDF e Excel com sua logo'],
+        preco: anual ? 167 : 197,
+        econ: anual ? 'Economize R$ 360/ano (R$ 2.004/ano)' : 'Sem fidelidade · cancele quando quiser',
+        itens: [
+          'Até 3 veículos ativos e 2 usuários com login',
+          'Até 30 rotas otimizadas/mês (Diário e Semanal)',
+          'Ruas reais (OSRM) + tarifas regionais ANP/ANEEL',
+          'Envio de roteiros no WhatsApp (Google Maps e Waze)',
+          'Relatórios PDF e Excel com a logo da sua empresa',
+        ],
         destaque: false,
       },
       {
         nome: 'Pro',
+        subtitulo: 'Para integradores e frotas em crescimento.',
         tag: 'Mais escolhido',
-        preco: anual ? 279 : 349,
-        econ: anual ? 'Economize R$ 840/ano' : 'Ideal para equipes em campo',
-        itens: ['Até 20 veículos e 15 usuários', '200 rotas/mês + Modo Campo 3D', 'Personalização total da marca'],
+        preco: anual ? 359 : 449,
+        econ: anual ? 'Economize R$ 1.080/ano (R$ 4.308/ano)' : 'Ideal para equipes em campo',
+        itens: [
+          'Até 15 veículos ativos e 10 usuários com login',
+          'Até 150 rotas/mês (Diário, Semanal e Mensal)',
+          'Tudo do Starter + Modo Campo 3D, GPS e Auto Check-in',
+          'Alocação inteligente de equipe (CP-SAT) e Banco de Horas',
+          'White-Label completo + Relatório ESG com QR Code',
+          'Suporte prioritário (SLA 12h)',
+        ],
         destaque: true,
       },
       {
         nome: 'Enterprise',
+        subtitulo: 'Operações multi-equipe com alto volume e SLA.',
         tag: anual ? '-25% no anual' : '',
-        preco: anual ? 674 : 899,
-        econ: anual ? 'Economize R$ 2.700/ano' : 'Operações de grande porte',
-        itens: ['Até 500 veículos e 200 usuários', 'Até 5.000 rotas/mês prioritárias', 'Atendimento dedicado e SLA'],
+        preco: anual ? 892 : 1190,
+        econ: anual ? 'Economize R$ 3.576/ano (R$ 10.704/ano)' : 'Operações de grande porte',
+        itens: [
+          'Até 100 veículos ativos e 50 usuários com login',
+          'Até 1.000 rotas/mês com processamento prioritário',
+          'Tudo do Pro + frota elétrica e emissão multigás',
+          'Auditoria completa, Acesso Assistido e compliance LGPD',
+          'Onboarding guiado, gerente dedicado e integrações',
+        ],
         destaque: false,
       },
     ];
