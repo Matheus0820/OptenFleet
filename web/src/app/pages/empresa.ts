@@ -36,8 +36,8 @@ const PALETAS = [
   template: `
     <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Minha Empresa & White-Label</h2>
-        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Personalize identidade visual com preview ao vivo, tarifas regionais, depósito padrão e privacidade LGPD.</p>
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Minha Empresa</h2>
+        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Personalização visual, tarifas regionais, depósito padrão e privacidade LGPD.</p>
       </div>
       @if (aba() !== 'lgpd') {
         <button class="btn-primary" type="button" [disabled]="salvando()" (click)="salvar()">
@@ -54,7 +54,7 @@ const PALETAS = [
       <button type="button" (click)="aba.set('marca')"
               class="rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors"
               [class]="aba() === 'marca' ? 'bg-slate-900 text-white dark:bg-emerald-600' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'">
-        Marca & White-Label
+        Personalização
       </button>
       <button type="button" (click)="aba.set('operacao')"
               class="rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors"
@@ -315,7 +315,7 @@ const PALETAS = [
           <!-- Preview ao vivo do cabeçalho do relatório PDF + elementos da marca -->
           <div class="space-y-3.5 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/90">
             <div class="flex items-center justify-between">
-              <p class="text-xs font-semibold text-slate-900 dark:text-white">Preview White-Label (ao vivo)</p>
+              <p class="text-xs font-semibold text-slate-900 dark:text-white">Preview da Marca (ao vivo)</p>
               <button type="button" (click)="restaurarCoresPadrao()" class="text-[11px] font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">Restaurar</button>
             </div>
 
