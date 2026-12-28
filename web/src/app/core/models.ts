@@ -10,6 +10,19 @@ export interface ConfiguracaoSessao {
   avisoInatividadeSeg: number;
 }
 
+export interface TarifaRegionalSugestao {
+  uf: string;
+  estado: string;
+  distribuidora: string;
+  gasolinaPorLitro: number;
+  etanolPorLitro: number;
+  dieselPorLitro: number;
+  energiaKwh: number;
+  fonteEnergia: string;
+  fonteCombustivel: string;
+  ufsDisponiveis: { uf: string; estado: string; distribuidora: string }[];
+}
+
 export interface EmpresaResumo {
   id: string;
   razaoSocial: string;
@@ -19,7 +32,7 @@ export interface EmpresaResumo {
   plano: PlanoEmpresa;
   limites: { maxVeiculos: number; maxUsuarios: number; maxRotasMes: number };
   trialAte?: string | null;
-  deposito: { nome: string; latitude: number; longitude: number };
+  deposito: { nome: string; uf?: string; latitude: number; longitude: number };
   tema: {
     corPrimaria: string;
     corSecundaria: string;
@@ -29,8 +42,16 @@ export interface EmpresaResumo {
   };
   tarifas?: {
     combustivelPorLitro: number;
+    gasolinaPorLitro?: number;
+    etanolPorLitro?: number;
+    dieselPorLitro?: number;
     energiaKwh: number;
     moeda: string;
+  };
+  parametrosOperacao?: {
+    margemImprevistoPct: number | null;
+    margemMinPorParada: number | null;
+    pesoCo2ReaisKg: number | null;
   };
   uso?: { veiculos: number; usuarios: number; rotasMes: number };
   createdAt?: string;
@@ -63,6 +84,7 @@ export interface ConviteUsuario {
 }
 
 export type Propulsao = 'ELETRICO' | 'HIBRIDO' | 'FLEX' | 'GASOLINA' | 'DIESEL' | 'COMBUSTAO';
+export type TipoVeiculo = 'CARRO' | 'MOTO' | 'VAN' | 'CAMINHAO';
 export type VeiculoPrioritario = 'INDIFERENTE' | 'CARGA' | 'PESSOAS' | 'ELETRICO';
 export type IconeServico = 'wrench' | 'sun' | 'bolt' | 'clipboard' | 'truck' | 'shield';
 export type TipoAusencia = 'FERIAS' | 'ATESTADO' | 'FOLGA' | 'TREINAMENTO';
@@ -82,6 +104,7 @@ export interface Veiculo {
   modelo: string;
   versao?: string;
   propulsao?: Propulsao;
+  tipoVeiculo?: TipoVeiculo;
   categoria: 'Insumos' | 'Pessoas';
   anoFabricacao: number;
   placa: string;
@@ -260,14 +283,65 @@ export interface Cliente {
   janelaFim: number;
 }
 
+export type StatusParadaCampo = 'PENDENTE' | 'EM_ATENDIMENTO' | 'CONCLUIDA' | 'NAO_ATENDIDA';
+export type StatusDiaCampo = 'PLANEJADA' | 'EM_ANDAMENTO' | 'CONCLUIDA';
+export type TipoImprevisto = 'OBRA' | 'TRANSITO' | 'ACIDENTE' | 'ALAGAMENTO' | 'ALTURA_BLOQUEIO';
+
+export interface ImprevistoVia {
+  id: string;
+  tipo: TipoImprevisto;
+  rotulo: string;
+  severidade: 'MEDIA' | 'ALTA' | 'CRITICA';
+  latitude: number;
+  longitude: number;
+  raioMetros: number;
+  atrasoEstimadoMin: number;
+  descricao: string;
+  reportadoPorNome: string;
+  origem: 'CAMPO' | 'GESTOR' | 'HERE';
+  distanciaViaM?: number;
+  criadoEm: string;
+  expiraEm: string | null;
+}
+
+export interface SugestaoDesvio {
+  maisVantajosa: boolean;
+  economiaMin: number;
+  tempoEfetivoMin: number;
+  duracaoMin: number;
+  distanciaKm: number;
+  fonte: string;
+  coordenadas: [number, number][];
+  imprevistosRestantes: number;
+  motivo: string;
+}
+
+export interface AnaliseImprevistosResposta {
+  fonteAtual: string;
+  distanciaAtualKm: number | null;
+  duracaoBaseAtualMin: number;
+  atrasoAtualMin: number;
+  tempoEfetivoAtualMin: number;
+  imprevistosAtivos: ImprevistoVia[];
+  imprevistosNoCaminho: ImprevistoVia[];
+  sugestao: SugestaoDesvio | null;
+}
+
 export interface Parada {
   cliente: string;
   nome: string;
   tipoServico: string;
   corServico?: string;
+  latitude?: number;
+  longitude?: number;
   chegada: string;
   saida: string;
   urlMaps: string;
+  statusExecucao?: StatusParadaCampo;
+  checkinEm?: string | null;
+  checkoutEm?: string | null;
+  observacaoCampo?: string;
+  motivoNaoAtendimento?: string;
 }
 
 export interface MembroEquipeRota {
@@ -285,6 +359,7 @@ export interface DiaRota {
   placa: string;
   modelo: string;
   propulsao?: Propulsao;
+  tipoVeiculo?: TipoVeiculo;
   alturaMetros?: number;
   distanciaKm: number;
   tempoMin: number;
@@ -300,6 +375,9 @@ export interface DiaRota {
   custoTotalReais?: number;
   equipe?: MembroEquipeRota[];
   avisosEquipe?: string[];
+  statusExecucao?: StatusDiaCampo;
+  iniciadaEm?: string | null;
+  finalizadaEm?: string | null;
   mapsUrl: string;
   paradas: Parada[];
 }
@@ -332,6 +410,7 @@ export interface Rota {
   nome: string;
   horizonte: Horizonte;
   dataInicio: string;
+  deposito?: { nome: string; latitude: number; longitude: number };
   status?: StatusRota;
   progressoPct?: number;
   etapaAtual?: string;
@@ -343,6 +422,58 @@ export interface Rota {
   resumo: ResumoRota;
   dias?: DiaRota[];
   naoAtendidos?: { cliente: string; nome: string; motivo: string }[];
+}
+
+export interface MagicLinkResposta {
+  token: string;
+  urlCampo: string;
+  urlWhatsApp: string;
+  textoWhatsApp: string;
+  expiraEm: string;
+}
+
+export interface DriverParada {
+  indice: number;
+  cliente: string;
+  nome: string;
+  tipoServico: string;
+  corServico: string;
+  latitude: number;
+  longitude: number;
+  chegada: string;
+  saida: string;
+  statusExecucao: StatusParadaCampo;
+  checkinEm: string | null;
+  checkoutEm: string | null;
+  observacaoCampo: string;
+  motivoNaoAtendimento: string;
+  links: { waze: string; googleMaps: string; appleMaps: string };
+}
+
+export interface DriverRoteiroResposta {
+  empresa: { nomeFantasia: string; corPrimaria: string; corSecundaria: string; logoUrl: string | null };
+  rota: { id: string; nome: string; horizonte: string; deposito?: { nome: string; latitude: number; longitude: number } };
+  diaIdx: number;
+  dia: {
+    dia: number;
+    data: string;
+    modelo: string;
+    placa: string;
+    propulsao: Propulsao;
+    tipoVeiculo?: TipoVeiculo;
+    distanciaKm: number;
+    tempoMin: number;
+    margemImprevistoMin: number;
+    tempoDebitadoMin: number;
+    statusExecucao: StatusDiaCampo;
+    iniciadaEm: string | null;
+    finalizadaEm: string | null;
+    equipe: MembroEquipeRota[];
+    trechosGoogleMaps: { trecho: number; rotulo: string; url: string }[];
+  };
+  progresso: { total: number; concluidas: number; naoAtendidas: number; finalizadas: number; pct: number; indiceAtual: number | null };
+  paradas: DriverParada[];
+  expiraEm: string;
 }
 
 export interface CandidatoRealocacao {

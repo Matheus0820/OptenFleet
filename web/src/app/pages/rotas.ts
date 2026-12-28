@@ -4,7 +4,8 @@ import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
-import { Horizonte, Rota, SemaforoOcupacao, StatusRota, SugestoesEquipeResposta } from '../core/models';
+import { DiaRota, Horizonte, MagicLinkResposta, Rota, SemaforoOcupacao, StatusRota, SugestoesEquipeResposta } from '../core/models';
+import { MapaRota } from '../shared/mapa-rota';
 import { Alerta, ConfirmModal, DatePickerPtBr, Modal } from '../shared/ui';
 
 const hoje = () => new Date().toISOString().slice(0, 10);
@@ -20,14 +21,22 @@ interface JobAtivo {
   erroMensagem?: string;
 }
 
+interface ExportLinksDia {
+  dia: number;
+  placa: string;
+  trechosGoogleMaps: { trecho: number; rotulo: string; url: string }[];
+  urlWhatsApp: string;
+  paradas: { ordem: number; nome: string; waze: string; googleMaps: string; appleMaps: string }[];
+}
+
 @Component({
   selector: 'app-rotas',
-  imports: [FormsModule, DatePipe, DecimalPipe, Alerta, Modal, ConfirmModal, DatePickerPtBr],
+  imports: [FormsModule, DatePipe, DecimalPipe, Alerta, Modal, ConfirmModal, DatePickerPtBr, MapaRota],
   template: `
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-lg font-bold text-gray-800 dark:text-white">Planejamento de Rotas & Alocação de Equipes</h2>
-        <p class="text-xs text-gray-400">Otimização multi-custo com prioridade elétrica, alocação automática de equipe (CP-SAT) e realocação instantânea.</p>
+        <p class="text-xs text-gray-400">Otimização multi-custo com mapa interativo, alocação CP-SAT, Modo Campo e exportação multi-plataforma.</p>
       </div>
       @if (auth.temPermissao('rotas:gerar')) {
         <button class="btn-dark" type="button" (click)="abrir()">+ Gerar Rota Otimizada</button>
@@ -105,10 +114,10 @@ interface JobAtivo {
                 <span class="block text-[10px] font-normal text-gray-400">desde {{ r.dataInicio | date: 'dd/MM/yyyy' : 'UTC' }}</span>
               </td>
               <td class="px-6 py-4"><span class="badge">{{ r.horizonte }}</span></td>
-              <td class="px-6 py-4 font-medium text-gray-500 dark:text-gray-400">{{ r.resumo.atendidos ?? 0 }}/{{ r.resumo.destinos ?? 0 }} pontos</td>
-              <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ (r.resumo.distanciaKm ?? 0) | number: '1.0-1' }} km</td>
+              <td class="px-6 py-4 font-medium text-gray-500 dark:text-gray-400">{{ r.resumo.atendidos }}/{{ r.resumo.destinos }} pontos</td>
+              <td class="px-6 py-4 text-gray-500 dark:text-gray-400">{{ r.resumo.distanciaKm | number: '1.0-1' }} km</td>
               <td class="px-6 py-4 font-bold text-gray-800 dark:text-gray-200">R$ {{ (r.resumo.custoTotalReais ?? 0) | number: '1.2-2' }}</td>
-              <td class="px-6 py-4 font-black text-emerald-600 dark:text-emerald-400">{{ (r.resumo.co2Kg ?? 0) | number: '1.0-1' }} kg</td>
+              <td class="px-6 py-4 font-black text-emerald-600 dark:text-emerald-400">{{ r.resumo.co2Kg | number: '1.0-1' }} kg</td>
               <td class="px-6 py-4 text-right">
                 @if (auth.temPermissao('rotas:excluir')) {
                   <button class="p-2 text-red-300 hover:text-red-500" type="button" [attr.aria-label]="'Remover ' + r.nome" (click)="pedirRemocao(r, $event)">
@@ -137,13 +146,19 @@ interface JobAtivo {
               </span>
             }
           </div>
-          <button class="text-xs font-bold text-gray-400 hover:text-gray-600" type="button" (click)="detalhe.set(null)">
-            Fechar
-            <svg class="ml-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
-          </button>
+          <div class="flex items-center gap-3">
+            <button type="button" (click)="ver(r.id)"
+                    class="rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-bold text-gray-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:text-gray-300">
+              Atualizar status de campo
+            </button>
+            <button class="text-xs font-bold text-gray-400 hover:text-gray-600" type="button" (click)="detalhe.set(null)">
+              Fechar
+              <svg class="ml-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
+            </button>
+          </div>
         </div>
 
-        <!-- KPIs EXECUTIVOS DA ROTA -->
+        <!-- KPIs EXECUTIVOS -->
         <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
           <div class="card p-5">
             <p class="label">Custo Total</p>
@@ -163,11 +178,8 @@ interface JobAtivo {
           <div class="card p-5">
             <p class="label">Energia / Comb.</p>
             <p class="text-xl font-black dark:text-white">
-              @if ((r.resumo.kwhTotal ?? 0) > 0) {
-                {{ r.resumo.kwhTotal | number: '1.1-1' }} kWh
-              } @else {
-                {{ r.resumo.litros | number: '1.1-1' }} L
-              }
+              @if ((r.resumo.kwhTotal ?? 0) > 0) { {{ r.resumo.kwhTotal | number: '1.1-1' }} kWh }
+              @else { {{ r.resumo.litros | number: '1.1-1' }} L }
             </p>
             <p class="mt-0.5 text-[10px] text-gray-400">
               @if ((r.resumo.kwhTotal ?? 0) > 0 && r.resumo.litros > 0) { + {{ r.resumo.litros | number: '1.1-1' }} L comb. }
@@ -189,8 +201,9 @@ interface JobAtivo {
           </div>
         </div>
 
-        @if (r.fonteMatriz === 'haversine') {
-          <app-alerta tipo="aviso" texto="Distâncias estimadas em linha reta (provedor de mapas indisponível no momento da geração). Gere novamente para usar distâncias reais por via." />
+        <!-- MAPA INTERATIVO PERSONALIZADO (LEAFLET) -->
+        @if (r.dias?.length) {
+          <app-mapa-rota [rota]="r" />
         }
 
         @if (r.alertasVia?.length) {
@@ -207,12 +220,12 @@ interface JobAtivo {
           </div>
         }
 
-        <!-- CARTÕES POR (DIA, VEÍCULO) COM EQUIPE ALOCADA & REALOCAÇÃO INSTANTÂNEA -->
+        <!-- CARTÕES POR (DIA, VEÍCULO) -->
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
           @for (d of r.dias; track d.dia + d.placa; let diaIdx = $index) {
             <div class="card flex flex-col justify-between rounded-[28px] p-6">
               <div>
-                <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div class="flex flex-wrap items-center gap-2">
                       <p class="text-sm font-black dark:text-white">Dia {{ d.dia }} · {{ d.data | date: 'EEE dd/MM' : 'UTC' }}</p>
@@ -225,16 +238,45 @@ interface JobAtivo {
                           {{ d.propulsao || 'Combustão' }}
                         }
                       </span>
+                      @if (d.statusExecucao && d.statusExecucao !== 'PLANEJADA') {
+                        <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                              [class]="d.statusExecucao === 'CONCLUIDA' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'">
+                          {{ d.statusExecucao === 'CONCLUIDA' ? 'Concluída em campo' : 'Em andamento' }}
+                        </span>
+                      }
                     </div>
                     <p class="mt-1 text-[11px] text-gray-400">
                       {{ d.modelo }} · {{ d.placa }} · {{ d.distanciaKm | number: '1.0-1' }} km · {{ d.co2Kg | number: '1.0-2' }} kg CO₂ ·
                       <strong class="text-gray-700 dark:text-gray-200">R$ {{ (d.custoTotalReais ?? 0) | number: '1.2-2' }}</strong>
                     </p>
                   </div>
-                  <a [href]="d.mapsUrl" target="_blank" rel="noopener noreferrer" class="text-xs font-bold uppercase tracking-tighter text-blue-500 hover:underline dark:text-blue-400">Google Maps ↗</a>
                 </div>
 
-                <!-- EQUIPE ALOCADA (CP-SAT) + BOTÃO REALOCAR -->
+                <!-- BARRA DE EXPORTAÇÃO MULTI-PLATAFORMA + MODO CAMPO -->
+                <div class="mb-4 flex flex-wrap items-center gap-1.5">
+                  @if (auth.temPermissao('rotas:gerar')) {
+                    <button type="button" (click)="abrirMagicLink(r.id, diaIdx, d)"
+                            class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-emerald-700">
+                      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+                      Modo Campo / WhatsApp
+                    </button>
+                  }
+                  <button type="button" (click)="abrirExportarLinks(r.id, diaIdx, d)"
+                          class="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-gray-600 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                    Maps / Waze
+                  </button>
+                  <button type="button" (click)="baixarArquivo(r.id, diaIdx, 'csv', r.nome, d)"
+                          class="rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-gray-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                    CSV
+                  </button>
+                  <button type="button" (click)="baixarArquivo(r.id, diaIdx, 'gpx', r.nome, d)"
+                          class="rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-gray-600 hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                    GPX
+                  </button>
+                </div>
+
+                <!-- EQUIPE ALOCADA (CP-SAT) + REALOCAÇÃO INSTANTÂNEA -->
                 <div class="mb-4 rounded-2xl border border-gray-100 bg-gray-50/80 p-3.5 dark:border-gray-800 dark:bg-gray-800/50">
                   <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -286,6 +328,12 @@ interface JobAtivo {
                             [style.color]="p.corServico || '#059669'">
                         {{ p.tipoServico }}
                       </span>
+                      @if (p.statusExecucao && p.statusExecucao !== 'PENDENTE') {
+                        <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                              [class]="p.statusExecucao === 'CONCLUIDA' ? 'bg-emerald-50 text-emerald-700' : (p.statusExecucao === 'NAO_ATENDIDA' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-700')">
+                          {{ p.statusExecucao === 'CONCLUIDA' ? 'Concluída' : (p.statusExecucao === 'NAO_ATENDIDA' ? 'Não atendida' : 'Em campo') }}
+                        </span>
+                      }
                     </li>
                   }
                 </ol>
@@ -294,6 +342,83 @@ interface JobAtivo {
           }
         </div>
       </section>
+    }
+
+    <!-- MODAL MAGIC LINK / MODO CAMPO / WHATSAPP -->
+    @if (magicModalAberto()) {
+      <app-modal titulo="Enviar Roteiro ao Motorista (Modo Campo)"
+                 subtitulo="Gere um link seguro e temporário (256 bits) para o colaborador abrir no celular sem precisar de login."
+                 (fechar)="magicModalAberto.set(false)">
+        @if (gerandoMagic()) {
+          <p class="py-6 text-center text-sm text-gray-400">Gerando Magic Link seguro…</p>
+        } @else if (magicDados(); as ml) {
+          <div class="space-y-4">
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+              <p class="label">Link do Modo Execução em Campo (válido até {{ ml.expiraEm | date: 'dd/MM/yyyy HH:mm' }})</p>
+              <div class="mt-1.5 flex items-center gap-2">
+                <input class="input font-mono text-xs" [value]="ml.urlCampo" readonly />
+                <button type="button" (click)="copiarMagicLink(ml.urlCampo)" class="btn-dark shrink-0 py-2.5! text-xs">
+                  {{ copiadoMagic() ? 'Copiado!' : 'Copiar' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <a [href]="ml.urlCampo" target="_blank" rel="noopener noreferrer"
+                 class="btn-primary w-full justify-center text-center">
+                Abrir Modo Campo agora ↗
+              </a>
+              <a [href]="ml.urlWhatsApp" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-white px-4 py-3 text-xs font-black text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-gray-900 dark:text-emerald-300">
+                Enviar no WhatsApp ↗
+              </a>
+            </div>
+
+            <div class="border-t border-gray-100 pt-3 text-right dark:border-gray-800">
+              <button type="button" (click)="revogarMagicLinkAtual()" class="text-xs font-bold text-red-400 hover:text-red-600">
+                Revogar links ativos deste dia
+              </button>
+            </div>
+          </div>
+        }
+      </app-modal>
+    }
+
+    <!-- MODAL EXPORTAÇÃO MULTI-PLATAFORMA (MAPS EM TRECHOS + WAZE + APPLE MAPS) -->
+    @if (exportLinksModal(); as ex) {
+      <app-modal [titulo]="'Navegação — Dia ' + ex.dia + ' (' + ex.placa + ')'"
+                 subtitulo="Abra a rota completa em trechos no Google Maps ou navegue parada a parada no Waze / Apple Maps."
+                 largura="largo"
+                 (fechar)="exportLinksModal.set(null)">
+        <div class="space-y-4">
+          <div>
+            <p class="label mb-2">Google Maps (trechos automáticos respeitando limite de 9 paradas)</p>
+            <div class="flex flex-wrap gap-2">
+              @for (t of ex.trechosGoogleMaps; track t.trecho) {
+                <a [href]="t.url" target="_blank" rel="noopener noreferrer" class="btn-primary py-2! text-xs">
+                  {{ t.rotulo }} ↗
+                </a>
+              }
+            </div>
+          </div>
+
+          <div class="border-t border-gray-100 pt-3 dark:border-gray-800">
+            <p class="label mb-2">Links individuais por parada (Waze · Google Maps · Apple Maps)</p>
+            <div class="max-h-64 divide-y divide-gray-100 overflow-y-auto rounded-2xl border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+              @for (p of ex.paradas; track p.ordem) {
+                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                  <span class="font-bold text-gray-800 dark:text-white">{{ p.ordem }}. {{ p.nome }}</span>
+                  <div class="flex items-center gap-3 font-bold">
+                    <a [href]="p.waze" target="_blank" rel="noopener noreferrer" class="text-cyan-600 hover:underline dark:text-cyan-400">Waze ↗</a>
+                    <a [href]="p.googleMaps" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline dark:text-blue-400">Google Maps ↗</a>
+                    <a [href]="p.appleMaps" target="_blank" rel="noopener noreferrer" class="text-gray-600 hover:underline dark:text-gray-300">Apple Maps ↗</a>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </app-modal>
     }
 
     <!-- MODAL GERAR ROTA (COM MODO BACKGROUND + ETA) -->
@@ -321,7 +446,7 @@ interface JobAtivo {
             </div>
           </div>
           <p class="text-[11px] leading-relaxed text-gray-400">
-            A geração roda em segundo plano no servidor com barra de progresso e previsão de retorno (ETA). Os débitos de jornada (tempo previsto + margem de imprevistos) são registrados automaticamente no Banco de Horas.
+            A geração roda em segundo plano no servidor com barra de progresso e previsão de retorno (ETA). Os débitos de jornada são registrados automaticamente no Banco de Horas.
           </p>
           <app-alerta [texto]="erroModal()" />
           <button class="btn-primary w-full justify-center" type="submit" [disabled]="gerando()">
@@ -331,7 +456,7 @@ interface JobAtivo {
       </app-modal>
     }
 
-    <!-- MODAL REALOCAÇÃO INSTANTÂNEA DE EQUIPE (SEM RECALCULAR SOLVER) -->
+    <!-- MODAL REALOCAÇÃO INSTANTÂNEA DE EQUIPE -->
     @if (realocacaoAberto()) {
       <app-modal titulo="Realocar Equipe na Rota Pronta"
                  subtitulo="Troque colaboradores em caso de imprevisto sem recalcular o solver. O Banco de Horas é estornado e debitado atomicamente."
@@ -453,6 +578,14 @@ export class Rotas implements OnDestroy {
   motivoRealoc = '';
   erroRealoc = signal('');
   salvandoRealoc = signal(false);
+
+  // Magic Link & Exportação Multi-Plataforma
+  magicModalAberto = signal(false);
+  gerandoMagic = signal(false);
+  magicDados = signal<MagicLinkResposta | null>(null);
+  magicAlvo: { rotaId: string; diaIdx: number } | null = null;
+  copiadoMagic = signal(false);
+  exportLinksModal = signal<ExportLinksDia | null>(null);
 
   f: { nome: string; horizonte: Horizonte; dataInicio: string } = { nome: '', horizonte: 'Semanal', dataInicio: hoje() };
   tempo = h;
@@ -613,7 +746,6 @@ export class Rotas implements OnDestroy {
       }
     } catch {
       if (ctrl.signal.aborted) return;
-      // Fallback automático para polling leve se o SSE cair
       this.timerPoll = setInterval(() => {
         this.http.get<JobAtivo>(`/api/rotas/${rotaId}/status`).subscribe({
           next: (st) => this.aplicarEventoJob(st),
@@ -621,6 +753,59 @@ export class Rotas implements OnDestroy {
         });
       }, 1200);
     }
+  }
+
+  // --- Magic Link & Exportações ---
+  abrirMagicLink(rotaId: string, diaIdx: number, _d: DiaRota) {
+    this.magicAlvo = { rotaId, diaIdx };
+    this.magicDados.set(null);
+    this.copiadoMagic.set(false);
+    this.gerandoMagic.set(true);
+    this.magicModalAberto.set(true);
+
+    this.http.post<MagicLinkResposta>(`/api/rotas/${rotaId}/dias/${diaIdx}/magic-link`, {}).subscribe({
+      next: (r) => { this.magicDados.set(r); this.gerandoMagic.set(false); },
+      error: (e) => { this.erro.set(mensagemErro(e)); this.gerandoMagic.set(false); this.magicModalAberto.set(false); },
+    });
+  }
+
+  copiarMagicLink(url: string) {
+    navigator.clipboard?.writeText(url);
+    this.copiadoMagic.set(true);
+    setTimeout(() => this.copiadoMagic.set(false), 2000);
+  }
+
+  revogarMagicLinkAtual() {
+    if (!this.magicAlvo) return;
+    const { rotaId, diaIdx } = this.magicAlvo;
+    this.http.delete<{ revogados: number }>(`/api/rotas/${rotaId}/dias/${diaIdx}/magic-link`).subscribe({
+      next: (r) => {
+        this.magicModalAberto.set(false);
+        this.aviso.set(`Links de campo revogados com sucesso (${r.revogados}).`);
+      },
+      error: (e) => this.erro.set(mensagemErro(e)),
+    });
+  }
+
+  abrirExportarLinks(rotaId: string, diaIdx: number, d: DiaRota) {
+    this.http.get<Omit<ExportLinksDia, 'dia' | 'placa'>>(`/api/rotas/${rotaId}/dias/${diaIdx}/exportar?formato=links`).subscribe({
+      next: (r) => this.exportLinksModal.set({ dia: d.dia, placa: d.placa, ...r }),
+      error: (e) => this.erro.set(mensagemErro(e)),
+    });
+  }
+
+  baixarArquivo(rotaId: string, diaIdx: number, formato: 'csv' | 'gpx', nomeRota: string, d: DiaRota) {
+    this.http.get(`/api/rotas/${rotaId}/dias/${diaIdx}/exportar?formato=${formato}`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${nomeRota.replace(/[^a-zA-Z0-9_-]+/g, '_')}-dia-${d.dia}-${d.placa}.${formato}`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (e) => this.erro.set(mensagemErro(e)),
+    });
   }
 
   // --- Realocação Instantânea ---

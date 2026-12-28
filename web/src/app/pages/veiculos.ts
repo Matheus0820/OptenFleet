@@ -4,8 +4,25 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
-import { CatalogoModeloGrupo, CatalogoVeiculoSpec, FipeOpcao, Propulsao, Veiculo } from '../core/models';
+import { CatalogoModeloGrupo, CatalogoVeiculoSpec, FipeOpcao, Propulsao, TipoVeiculo, Veiculo } from '../core/models';
 import { Alerta, ConfirmModal, Modal } from '../shared/ui';
+
+const TIPOS_VEICULO: { id: TipoVeiculo; rotulo: string }[] = [
+  { id: 'CARRO', rotulo: 'Carro / Picape' },
+  { id: 'MOTO', rotulo: 'Moto' },
+  { id: 'VAN', rotulo: 'Van / Utilitário' },
+  { id: 'CAMINHAO', rotulo: 'Caminhão' },
+];
+
+function inferirTipoVeiculoFront(sp: { marca?: string; modelo?: string; versao?: string; alturaMetros?: number; capacidadeCargaKg?: number }): TipoVeiculo {
+  const txt = `${sp.marca ?? ''} ${sp.modelo ?? ''} ${sp.versao ?? ''}`.toLowerCase();
+  const alt = Number(sp.alturaMetros);
+  const carga = Number(sp.capacidadeCargaKg);
+  if ((Number.isFinite(alt) && alt > 0 && alt <= 1.35) || /\b(cg\s?\d|bros|biz|pop\s?\d|fazer|factor|lander|xtz|twister|nmax|pcx|scooter|moto|voltz|evs)\b/i.test(txt)) return 'MOTO';
+  if ((Number.isFinite(alt) && alt >= 2.55) || (Number.isFinite(carga) && carga >= 2500) || /\b(accelo|delivery|atego|actros|constellation|tector|caminh[aã]o|truck|vuc|ba[uú])\b/i.test(txt)) return 'CAMINHAO';
+  if ((Number.isFinite(alt) && alt >= 1.84) || /\b(kangoo|fiorino|dobl[oò]|partner|berlingo|master|sprinter|ducato|transit|jumper|boxer|scudo|expert|jumpy|furg[aã]o|van|kombi|e-deliver)\b/i.test(txt)) return 'VAN';
+  return 'CARRO';
+}
 
 const PROPULSOES: { id: Propulsao; rotulo: string }[] = [
   { id: 'ELETRICO', rotulo: 'Elétrico (BEV — Zero CO₂)' },
@@ -22,6 +39,7 @@ const formularioVazio = () => ({
   modelo: '',
   versao: '',
   propulsao: 'FLEX' as Propulsao,
+  tipoVeiculo: 'CARRO' as TipoVeiculo,
   categoria: 'Insumos' as 'Insumos' | 'Pessoas',
   anoFabricacao: new Date().getFullYear(),
   placa: '',
@@ -81,7 +99,7 @@ interface AnoOpcaoUnificada {
               <td class="px-6 py-4">
                 <p class="font-bold dark:text-white">{{ v.marca }} {{ v.modelo }}</p>
                 <p class="text-[11px] text-gray-400">
-                  {{ v.placa }} · {{ v.anoFabricacao }}
+                  {{ v.placa }} · {{ v.anoFabricacao }} · {{ rotuloTipoVeiculo(v.tipoVeiculo) }}
                   @if (v.versao) { · {{ v.versao }} }
                 </p>
               </td>
@@ -285,6 +303,12 @@ interface AnoOpcaoUnificada {
                 @for (p of propulsoes; track p.id) { <option [value]="p.id">{{ p.rotulo }}</option> }
               </select>
             </div>
+            <div>
+              <label class="label" for="tipoV">Tipo do veículo (ícone no mapa)</label>
+              <select id="tipoV" class="input" name="tipoV" [(ngModel)]="f.tipoVeiculo">
+                @for (t of tiposVeiculo; track t.id) { <option [value]="t.id">{{ t.rotulo }}</option> }
+              </select>
+            </div>
             <div><label class="label" for="placa">Placa</label><input id="placa" class="input uppercase" name="placa" [(ngModel)]="f.placa" required placeholder="ABC1D23" /></div>
             <div><label class="label" for="ano">Ano de fabricação</label><input id="ano" class="input" type="number" min="1980" max="2035" name="ano" [(ngModel)]="f.anoFabricacao" required /></div>
             <div>
@@ -342,6 +366,7 @@ export class Veiculos {
   private http = inject(HttpClient);
   auth = inject(Auth);
   propulsoes = PROPULSOES;
+  tiposVeiculo = TIPOS_VEICULO;
   filtrosCatalogo = [
     { id: '', rotulo: 'Todos' },
     { id: 'ELETRICO', rotulo: 'Elétricos' },
@@ -389,6 +414,15 @@ export class Veiculos {
   formatarAnosGrupo(g: CatalogoModeloGrupo) {
     const anos = g.anos.map((a) => a.ano);
     return anos.length === 1 ? `Ano: ${anos[0]}` : `Anos: ${anos.join(', ')}`;
+  }
+
+  rotuloTipoVeiculo(t?: TipoVeiculo) {
+    switch (t) {
+      case 'MOTO': return 'Moto';
+      case 'VAN': return 'Van';
+      case 'CAMINHAO': return 'Caminhão';
+      default: return 'Carro';
+    }
   }
 
   rotuloPropulsaoCurto(p?: Propulsao) {
@@ -441,6 +475,7 @@ export class Veiculos {
       modelo: v.modelo,
       versao: v.versao ?? '',
       propulsao: v.propulsao ?? 'COMBUSTAO',
+      tipoVeiculo: v.tipoVeiculo ?? inferirTipoVeiculoFront(v),
       categoria: v.categoria,
       anoFabricacao: v.anoFabricacao,
       placa: v.placa,
@@ -575,6 +610,7 @@ export class Veiculos {
     this.f.versao = sp.versao;
     this.f.anoFabricacao = sp.ano;
     this.f.propulsao = sp.propulsao;
+    this.f.tipoVeiculo = inferirTipoVeiculoFront(sp);
     this.f.categoria = sp.categoriaSugerida;
     this.f.capacidadeCarga = sp.capacidadeCargaUnidades;
     this.f.capacidadeCargaKg = sp.capacidadeCargaKg;
@@ -601,6 +637,7 @@ export class Veiculos {
       modelo: this.f.modelo,
       versao: this.f.versao,
       propulsao: this.f.propulsao,
+      tipoVeiculo: this.f.tipoVeiculo,
       categoria: this.f.categoria,
       anoFabricacao: Number(this.f.anoFabricacao),
       placa: String(this.f.placa ?? '').trim().toUpperCase(),

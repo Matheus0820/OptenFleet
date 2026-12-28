@@ -8,6 +8,7 @@ import { receberUploadImagem } from '../services/upload.service.js';
 const router = Router();
 
 router.get('/', authenticator, tenantGuard({ permitirSuspensa: true }), EmpresaController.obter);
+router.get('/tarifas-regionais', authenticator, tenantGuard(), EmpresaController.tarifasRegionais);
 router.patch('/', authenticator, tenantGuard(), requirePermission('empresa:personalizar'), EmpresaController.atualizar);
 router.post('/logo/:tipo', authenticator, tenantGuard(), requirePermission('empresa:personalizar'), receberUploadImagem('arquivo'), EmpresaController.uploadLogo);
 router.delete('/logo/:tipo', authenticator, tenantGuard(), requirePermission('empresa:personalizar'), EmpresaController.removerLogo);

@@ -1,6 +1,23 @@
 import RotaService from '../services/rotas.service.js';
 import RotaQueueService from '../services/rota-queue.service.js';
+import DriverService from '../services/driver.service.js';
+import RoutingProviderService from '../services/routing-provider.service.js';
+import ImprevistoViaService from '../services/imprevisto-via.service.js';
+import {
+    gerarCsvParadas,
+    gerarGpxRota,
+    gerarTrechosGoogleMaps,
+    montarTextoWhatsApp,
+    urlAppleMaps,
+    urlGoogleMapsParada,
+    urlWaze,
+    urlWhatsApp,
+} from '../services/exportacao-rota.service.js';
 import { registrarAudit } from '../services/audit.service.js';
+import { env } from '../config/env.js';
+import { httpError, naoEncontrado } from '../utils/errors.js';
+
+const resolverBaseUrl = (req) => env.publicAppUrl || `${req.protocol}://${req.get('host')}`;
 
 class RotaController {
     static async findAll(req, res, next) {
@@ -76,6 +93,130 @@ class RotaController {
                 },
             });
             res.status(200).json(resultado);
+        } catch (e) { next(e); }
+    }
+    static async geometriaDia(req, res, next) {
+        try {
+            const rota = await RotaService.findById(req.params.id, req.empresaId);
+            const diaIdx = Number(req.params.diaIdx);
+            const dia = rota.dias?.[diaIdx];
+            if (!Number.isInteger(diaIdx) || !dia) throw naoEncontrado('Dia/veículo da rota');
+            const dep = rota.deposito;
+            const pontos = [
+                ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+                ...(dia.paradas ?? []).map((p) => ({ lat: p.latitude, lng: p.longitude })),
+                ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+            ];
+            res.status(200).json(await RoutingProviderService.obterGeometriaTrecho(pontos, { alturaMetros: dia.alturaMetros }));
+        } catch (e) { next(e); }
+    }
+    static async imprevistosDia(req, res, next) {
+        try {
+            const rota = await RotaService.findById(req.params.id, req.empresaId);
+            const diaIdx = Number(req.params.diaIdx);
+            const dia = rota.dias?.[diaIdx];
+            if (!Number.isInteger(diaIdx) || !dia) throw naoEncontrado('Dia/veículo da rota');
+            const dep = rota.deposito;
+            const pontos = [
+                ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+                ...(dia.paradas ?? []).map((p) => ({ lat: p.latitude, lng: p.longitude })),
+                ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+            ];
+            res.status(200).json(await ImprevistoViaService.analisarTrechoComRecalculo({
+                empresaId: req.empresaId,
+                pontos,
+                alturaMetros: dia.alturaMetros,
+                duracaoPrevistaMin: dia.tempoMin,
+            }));
+        } catch (e) { next(e); }
+    }
+    static async resolverImprevisto(req, res, next) {
+        try {
+            const resolvido = await ImprevistoViaService.resolver(req.params.imprevistoId, req.empresaId);
+            res.status(200).json(resolvido);
+        } catch (e) { next(e); }
+    }
+    static async exportarDia(req, res, next) {
+        try {
+            const rota = await RotaService.findById(req.params.id, req.empresaId);
+            const diaIdx = Number(req.params.diaIdx);
+            const dia = rota.dias?.[diaIdx];
+            if (!Number.isInteger(diaIdx) || !dia) throw naoEncontrado('Dia/veículo da rota');
+
+            const formato = String(req.query.formato ?? 'links').toLowerCase();
+            const slug = `${rota.nome}-dia-${dia.dia}-${dia.placa}`.replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase();
+
+            if (formato === 'csv') {
+                const csv = gerarCsvParadas(rota, diaIdx);
+                res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+                res.setHeader('Content-Disposition', `attachment; filename="${slug}.csv"`);
+                return res.status(200).send(csv);
+            }
+            if (formato === 'gpx') {
+                const dep = rota.deposito;
+                const pontos = [
+                    ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+                    ...(dia.paradas ?? []).map((p) => ({ lat: p.latitude, lng: p.longitude })),
+                    ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+                ];
+                const geom = await RoutingProviderService.obterGeometriaTrecho(pontos, { alturaMetros: dia.alturaMetros });
+                const gpx = gerarGpxRota(rota, diaIdx, geom.coordenadas);
+                res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
+                res.setHeader('Content-Disposition', `attachment; filename="${slug}.gpx"`);
+                return res.status(200).send(gpx);
+            }
+            if (formato === 'links') {
+                const textoWpp = montarTextoWhatsApp({ rota, dia });
+                return res.status(200).json({
+                    trechosGoogleMaps: gerarTrechosGoogleMaps(rota.deposito, dia.paradas),
+                    urlWhatsApp: urlWhatsApp(textoWpp),
+                    textoWhatsApp: textoWpp,
+                    paradas: (dia.paradas ?? []).map((p, idx) => ({
+                        ordem: idx + 1,
+                        nome: p.nome,
+                        waze: urlWaze(p.latitude, p.longitude),
+                        googleMaps: urlGoogleMapsParada(p.latitude, p.longitude),
+                        appleMaps: urlAppleMaps(p.latitude, p.longitude),
+                    })),
+                });
+            }
+            throw httpError(400, 'Formato inválido. Use csv, gpx ou links.');
+        } catch (e) { next(e); }
+    }
+    static async gerarMagicLink(req, res, next) {
+        try {
+            const resultado = await DriverService.gerarMagicLink({
+                rotaId: req.params.id,
+                diaIdxBruto: req.params.diaIdx,
+                empresaId: req.empresaId,
+                usuario: req.usuario,
+                baseUrl: resolverBaseUrl(req),
+            });
+            await registrarAudit({
+                req,
+                acao: 'GERAR_MAGIC_LINK_CAMPO',
+                recurso: 'Rota',
+                recursoId: req.params.id,
+                detalhes: { diaIdx: Number(req.params.diaIdx), expiraEm: resultado.expiraEm },
+            });
+            res.status(201).json(resultado);
+        } catch (e) { next(e); }
+    }
+    static async revogarMagicLink(req, res, next) {
+        try {
+            const resRev = await DriverService.revogarMagicLinks({
+                rotaId: req.params.id,
+                diaIdxBruto: req.params.diaIdx,
+                empresaId: req.empresaId,
+            });
+            await registrarAudit({
+                req,
+                acao: 'REVOGAR_MAGIC_LINK_CAMPO',
+                recurso: 'Rota',
+                recursoId: req.params.id,
+                detalhes: { diaIdx: Number(req.params.diaIdx), revogados: resRev.revogados },
+            });
+            res.status(200).json(resRev);
         } catch (e) { next(e); }
     }
     static async delete(req, res, next) {

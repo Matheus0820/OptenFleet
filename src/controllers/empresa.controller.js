@@ -5,6 +5,7 @@ import Rota from '../models/rotas.model.js';
 import { extrairCoordenadas, coordenadaValida } from '../utils/maps.js';
 import { registrarAudit } from '../services/audit.service.js';
 import { removerArquivoPorUrl, salvarImagemProcessada } from '../services/upload.service.js';
+import TarifasRegionaisService, { UFS_BRASIL } from '../services/tarifas-regionais.service.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
 
 const inicioDoMes = () => {
@@ -21,7 +22,12 @@ const formatar = (e, uso = null) => ({
     plano: e.plano,
     limites: e.limites,
     trialAte: e.trialAte,
-    deposito: e.deposito,
+    deposito: {
+        nome: e.deposito?.nome ?? 'Depósito Principal',
+        uf: e.deposito?.uf ?? 'RN',
+        latitude: e.deposito?.latitude ?? -5.843444,
+        longitude: e.deposito?.longitude ?? -35.199407,
+    },
     tema: {
         corPrimaria: e.tema?.corPrimaria ?? '#10b981',
         corSecundaria: e.tema?.corSecundaria ?? '#059669',
@@ -30,9 +36,17 @@ const formatar = (e, uso = null) => ({
         logoRelatorioUrl: e.tema?.logoRelatorioUrl ?? null,
     },
     tarifas: {
-        combustivelPorLitro: e.tarifas?.combustivelPorLitro ?? 6.19,
+        combustivelPorLitro: e.tarifas?.gasolinaPorLitro ?? e.tarifas?.combustivelPorLitro ?? 6.29,
+        gasolinaPorLitro: e.tarifas?.gasolinaPorLitro ?? e.tarifas?.combustivelPorLitro ?? 6.29,
+        etanolPorLitro: e.tarifas?.etanolPorLitro ?? 4.59,
+        dieselPorLitro: e.tarifas?.dieselPorLitro ?? e.tarifas?.combustivelPorLitro ?? 6.09,
         energiaKwh: e.tarifas?.energiaKwh ?? 0.89,
         moeda: e.tarifas?.moeda ?? 'BRL',
+    },
+    parametrosOperacao: {
+        margemImprevistoPct: e.parametrosOperacao?.margemImprevistoPct ?? null,
+        margemMinPorParada: e.parametrosOperacao?.margemMinPorParada ?? null,
+        pesoCo2ReaisKg: e.parametrosOperacao?.pesoCo2ReaisKg ?? null,
     },
     ...(uso && { uso }),
 });
@@ -54,18 +68,36 @@ class EmpresaController {
         }
     }
 
+    static async tarifasRegionais(req, res, next) {
+        try {
+            let uf = req.query.uf;
+            if (!uf) {
+                const emp = await Empresa.findById(req.empresaId).select('deposito.uf').lean();
+                uf = emp?.deposito?.uf ?? 'RN';
+            }
+            res.status(200).json(await TarifasRegionaisService.obterSugestaoPorUf(uf));
+        } catch (error) {
+            next(error);
+        }
+    }
+
     static async atualizar(req, res, next) {
         try {
             const empresa = await Empresa.findById(req.empresaId);
             if (!empresa) throw naoEncontrado('Empresa');
 
-            const { nomeFantasia, razaoSocial, cnpj, deposito, tema, tarifas } = req.body ?? {};
+            const { nomeFantasia, razaoSocial, cnpj, deposito, tema, tarifas, parametrosOperacao } = req.body ?? {};
             if (nomeFantasia?.trim()) empresa.nomeFantasia = nomeFantasia.trim();
             if (razaoSocial?.trim()) empresa.razaoSocial = razaoSocial.trim();
             if (cnpj !== undefined) empresa.cnpj = cnpj?.trim() || null;
 
             if (deposito && typeof deposito === 'object') {
                 if (deposito.nome?.trim()) empresa.deposito.nome = deposito.nome.trim();
+                if (deposito.uf !== undefined) {
+                    const ufNorm = String(deposito.uf).trim().toUpperCase();
+                    if (!UFS_BRASIL.includes(ufNorm)) throw httpError(400, 'UF do depósito inválida.');
+                    empresa.deposito.uf = ufNorm;
+                }
                 if (deposito.urlMaps) {
                     const extraidas = extrairCoordenadas(deposito.urlMaps);
                     if (!extraidas) throw httpError(422, 'Não foi possível extrair coordenadas da URL do Maps informada para o depósito.');
@@ -93,15 +125,48 @@ class EmpresaController {
             }
 
             if (tarifas && typeof tarifas === 'object') {
+                const validarTarifa = (val, max, nome) => {
+                    const n = Number(val);
+                    if (Number.isNaN(n) || n < 0 || n > max) throw httpError(400, `${nome} inválido.`);
+                    return n;
+                };
                 if (tarifas.combustivelPorLitro !== undefined) {
-                    const v = Number(tarifas.combustivelPorLitro);
-                    if (Number.isNaN(v) || v < 0 || v > 100) throw httpError(400, 'Preço de combustível inválido.');
+                    const v = validarTarifa(tarifas.combustivelPorLitro, 100, 'Preço de combustível');
+                    empresa.tarifas.combustivelPorLitro = v;
+                    if (tarifas.gasolinaPorLitro === undefined) empresa.tarifas.gasolinaPorLitro = v;
+                }
+                if (tarifas.gasolinaPorLitro !== undefined) {
+                    const v = validarTarifa(tarifas.gasolinaPorLitro, 100, 'Preço da gasolina');
+                    empresa.tarifas.gasolinaPorLitro = v;
                     empresa.tarifas.combustivelPorLitro = v;
                 }
+                if (tarifas.etanolPorLitro !== undefined) {
+                    empresa.tarifas.etanolPorLitro = validarTarifa(tarifas.etanolPorLitro, 100, 'Preço do etanol');
+                }
+                if (tarifas.dieselPorLitro !== undefined) {
+                    empresa.tarifas.dieselPorLitro = validarTarifa(tarifas.dieselPorLitro, 100, 'Preço do diesel');
+                }
                 if (tarifas.energiaKwh !== undefined) {
-                    const v = Number(tarifas.energiaKwh);
-                    if (Number.isNaN(v) || v < 0 || v > 50) throw httpError(400, 'Tarifa de energia elétrica (kWh) inválida.');
-                    empresa.tarifas.energiaKwh = v;
+                    empresa.tarifas.energiaKwh = validarTarifa(tarifas.energiaKwh, 50, 'Tarifa de energia elétrica (kWh)');
+                }
+            }
+
+            if (parametrosOperacao && typeof parametrosOperacao === 'object') {
+                empresa.parametrosOperacao = empresa.parametrosOperacao ?? {};
+                const parseOpcional = (val, max, nome) => {
+                    if (val === null || val === '') return null;
+                    const n = Number(val);
+                    if (Number.isNaN(n) || n < 0 || n > max) throw httpError(400, `${nome} inválido.`);
+                    return n;
+                };
+                if (parametrosOperacao.margemImprevistoPct !== undefined) {
+                    empresa.parametrosOperacao.margemImprevistoPct = parseOpcional(parametrosOperacao.margemImprevistoPct, 50, 'Margem de imprevistos (%)');
+                }
+                if (parametrosOperacao.margemMinPorParada !== undefined) {
+                    empresa.parametrosOperacao.margemMinPorParada = parseOpcional(parametrosOperacao.margemMinPorParada, 60, 'Margem por parada (min)');
+                }
+                if (parametrosOperacao.pesoCo2ReaisKg !== undefined) {
+                    empresa.parametrosOperacao.pesoCo2ReaisKg = parseOpcional(parametrosOperacao.pesoCo2ReaisKg, 10, 'Peso ambiental (R$/kg CO2)');
                 }
             }
 

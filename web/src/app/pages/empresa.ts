@@ -3,9 +3,21 @@ import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
-import { EmpresaResumo } from '../core/models';
+import { EmpresaResumo, TarifaRegionalSugestao } from '../core/models';
 import { COR_PRIMARIA_PADRAO, COR_SECUNDARIA_PADRAO, ThemeService } from '../core/theme';
 import { Alerta } from '../shared/ui';
+
+const UFS_LISTA: { uf: string; estado: string }[] = [
+  { uf: 'AC', estado: 'Acre' }, { uf: 'AL', estado: 'Alagoas' }, { uf: 'AM', estado: 'Amazonas' },
+  { uf: 'AP', estado: 'Amapá' }, { uf: 'BA', estado: 'Bahia' }, { uf: 'CE', estado: 'Ceará' },
+  { uf: 'DF', estado: 'Distrito Federal' }, { uf: 'ES', estado: 'Espírito Santo' }, { uf: 'GO', estado: 'Goiás' },
+  { uf: 'MA', estado: 'Maranhão' }, { uf: 'MG', estado: 'Minas Gerais' }, { uf: 'MS', estado: 'Mato Grosso do Sul' },
+  { uf: 'MT', estado: 'Mato Grosso' }, { uf: 'PA', estado: 'Pará' }, { uf: 'PB', estado: 'Paraíba' },
+  { uf: 'PE', estado: 'Pernambuco' }, { uf: 'PI', estado: 'Piauí' }, { uf: 'PR', estado: 'Paraná' },
+  { uf: 'RJ', estado: 'Rio de Janeiro' }, { uf: 'RN', estado: 'Rio Grande do Norte' }, { uf: 'RO', estado: 'Rondônia' },
+  { uf: 'RR', estado: 'Roraima' }, { uf: 'RS', estado: 'Rio Grande do Sul' }, { uf: 'SC', estado: 'Santa Catarina' },
+  { uf: 'SE', estado: 'Sergipe' }, { uf: 'SP', estado: 'São Paulo' }, { uf: 'TO', estado: 'Tocantins' },
+];
 
 const PALETAS = [
   { nome: 'Opt.en Esmeralda', primaria: '#10b981', secundaria: '#059669' },
@@ -172,7 +184,7 @@ const PALETAS = [
                 }
               </div>
 
-              <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
                 <div>
                   <label class="label" for="corP">Cor primária</label>
                   <div class="flex items-center gap-2">
@@ -197,22 +209,101 @@ const PALETAS = [
               </div>
             </div>
 
-            <!-- Dados cadastrais & Tarifas -->
+            <!-- Dados cadastrais -->
             <div class="border-t border-gray-100 pt-5 dark:border-gray-800">
-              <h4 class="mb-3 text-xs font-black uppercase tracking-widest text-gray-400">Dados Cadastrais & Tarifas Operacionais</h4>
-              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <h4 class="mb-3 text-xs font-black uppercase tracking-widest text-gray-400">Dados Cadastrais</h4>
+              <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
                 <div><label class="label" for="nf">Nome fantasia</label><input id="nf" class="input" name="nf" [(ngModel)]="f.nomeFantasia" required /></div>
                 <div><label class="label" for="rs">Razão social</label><input id="rs" class="input" name="rs" [(ngModel)]="f.razaoSocial" required /></div>
                 <div><label class="label" for="cnpj">CNPJ</label><input id="cnpj" class="input" name="cnpj" [(ngModel)]="f.cnpj" placeholder="00.000.000/0001-00" /></div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="label" for="comb">Combustível (R$/L)</label>
-                    <input id="comb" class="input" type="number" step="0.01" min="0" name="comb" [(ngModel)]="f.combustivelPorLitro" required />
+              </div>
+            </div>
+
+            <!-- Tarifas Regionais de Combustível & Energia (ANP + ANEEL) -->
+            <div class="border-t border-gray-100 pt-5 dark:border-gray-800 space-y-4">
+              <div>
+                <h4 class="text-xs font-black uppercase tracking-widest text-gray-400">Tarifas de Combustível & Energia</h4>
+                <p class="mt-0.5 text-[11px] text-gray-400">Usadas pelo algoritmo de otimização para comparar custo por km de veículos a combustão e elétricos.</p>
+              </div>
+
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div class="sm:w-64">
+                  <label class="label" for="uf">Estado da operação (UF)</label>
+                  <select id="uf" class="input" name="uf" [(ngModel)]="f.uf">
+                    @for (u of ufs; track u.uf) {
+                      <option [value]="u.uf">{{ u.uf }} — {{ u.estado }}</option>
+                    }
+                  </select>
+                </div>
+                <button type="button" (click)="sugerirTarifasRegiao()" [disabled]="carregandoSugestao()"
+                        class="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50">
+                  <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v4m0 12v4m10-10h-4M6 12H2m15.364-6.364l-2.828 2.828M9.464 14.536l-2.828 2.828m0-11.314l2.828 2.828m5.072 5.072l2.828 2.828" />
+                  </svg>
+                  {{ carregandoSugestao() ? 'Consultando ANP / ANEEL…' : 'Sugerir médias da região (ANP + ANEEL)' }}
+                </button>
+              </div>
+
+              <div class="grid grid-cols-2 items-end gap-4 lg:grid-cols-4">
+                <div>
+                  <label class="label whitespace-nowrap" for="gas">Gasolina (R$/L)</label>
+                  <input id="gas" class="input" type="number" step="0.01" min="0" name="gas" [(ngModel)]="f.gasolinaPorLitro" required />
+                </div>
+                <div>
+                  <label class="label whitespace-nowrap" for="eta">Etanol (R$/L)</label>
+                  <input id="eta" class="input" type="number" step="0.01" min="0" name="eta" [(ngModel)]="f.etanolPorLitro" required />
+                </div>
+                <div>
+                  <label class="label whitespace-nowrap" for="die">Diesel (R$/L)</label>
+                  <input id="die" class="input" type="number" step="0.01" min="0" name="die" [(ngModel)]="f.dieselPorLitro" required />
+                </div>
+                <div>
+                  <label class="label whitespace-nowrap" for="kwh">Energia (R$/kWh)</label>
+                  <input id="kwh" class="input" type="number" step="0.01" min="0" name="kwh" [(ngModel)]="f.energiaKwh" required />
+                </div>
+              </div>
+
+              @if (sugestaoAplicada(); as sug) {
+                <div class="flex items-start gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 text-xs text-emerald-900 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div class="space-y-0.5">
+                    <p class="font-bold">Sugestão aplicada para {{ sug.estado }} ({{ sug.uf }}) · Distribuidora: {{ sug.distribuidora }}</p>
+                    <p class="text-[11px] opacity-85">{{ sug.fonteCombustivel }} · {{ sug.fonteEnergia }}. Ajuste os valores livremente se possuir tarifa diferenciada ou posto conveniado e clique em salvar.</p>
                   </div>
-                  <div>
-                    <label class="label" for="kwh">Energia (R$/kWh)</label>
-                    <input id="kwh" class="input" type="number" step="0.01" min="0" name="kwh" [(ngModel)]="f.energiaKwh" required />
-                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Parâmetros de Operação & Custo da Empresa -->
+            <div class="border-t border-gray-100 pt-5 dark:border-gray-800 space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h4 class="text-xs font-black uppercase tracking-widest text-gray-400">Parâmetros de Operação & Custo</h4>
+                  <p class="mt-0.5 text-[11px] text-gray-400">Sobrescreva os parâmetros globais da Opten para esta empresa. Campos em branco seguem o padrão da plataforma.</p>
+                </div>
+                <button type="button" (click)="usarPadraoOptenOperacao()"
+                        class="text-[11px] font-bold text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+                  Usar padrão Opten
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
+                <div>
+                  <label class="label" for="margemPct">Margem de imprevistos (%)</label>
+                  <input id="margemPct" class="input" type="number" step="1" min="0" max="50" name="margemPct"
+                         [(ngModel)]="f.margemImprevistoPct" placeholder="Padrão: 15%" />
+                </div>
+                <div>
+                  <label class="label" for="margemParada">Margem por parada (min)</label>
+                  <input id="margemParada" class="input" type="number" step="1" min="0" max="60" name="margemParada"
+                         [(ngModel)]="f.margemMinPorParada" placeholder="Padrão: 10 min" />
+                </div>
+                <div>
+                  <label class="label" for="pesoCo2">Peso ambiental (R$/kg CO₂)</label>
+                  <input id="pesoCo2" class="input" type="number" step="0.05" min="0" max="10" name="pesoCo2"
+                         [(ngModel)]="f.pesoCo2ReaisKg" placeholder="Padrão: 0,45" />
                 </div>
               </div>
             </div>
@@ -246,16 +337,23 @@ export class EmpresaPage implements OnDestroy {
   private theme = inject(ThemeService);
 
   paletas = PALETAS;
+  ufs = UFS_LISTA;
   emp = signal<EmpresaResumo | null>(null);
   erro = signal(''); sucesso = signal('');
   salvando = signal(false);
   enviandoLogo = signal<'dashboard' | 'relatorio' | null>(null);
+  carregandoSugestao = signal(false);
+  sugestaoAplicada = signal<TarifaRegionalSugestao | null>(null);
 
   f = {
     nomeFantasia: '', razaoSocial: '', cnpj: '',
     corPrimaria: COR_PRIMARIA_PADRAO, corSecundaria: COR_SECUNDARIA_PADRAO,
     modoPadrao: 'claro' as 'claro' | 'escuro',
-    combustivelPorLitro: 6.19, energiaKwh: 0.89,
+    uf: 'RN',
+    gasolinaPorLitro: 6.29, etanolPorLitro: 4.59, dieselPorLitro: 6.09, energiaKwh: 0.89,
+    margemImprevistoPct: null as number | null,
+    margemMinPorParada: null as number | null,
+    pesoCo2ReaisKg: null as number | null,
     depositoNome: '', urlMaps: '', latitude: -5.843444, longitude: -35.199407,
   };
 
@@ -279,8 +377,14 @@ export class EmpresaPage implements OnDestroy {
           corPrimaria: r.tema?.corPrimaria ?? COR_PRIMARIA_PADRAO,
           corSecundaria: r.tema?.corSecundaria ?? COR_SECUNDARIA_PADRAO,
           modoPadrao: r.tema?.modoPadrao ?? 'claro',
-          combustivelPorLitro: r.tarifas?.combustivelPorLitro ?? 6.19,
+          uf: r.deposito?.uf ?? 'RN',
+          gasolinaPorLitro: r.tarifas?.gasolinaPorLitro ?? r.tarifas?.combustivelPorLitro ?? 6.29,
+          etanolPorLitro: r.tarifas?.etanolPorLitro ?? 4.59,
+          dieselPorLitro: r.tarifas?.dieselPorLitro ?? r.tarifas?.combustivelPorLitro ?? 6.09,
           energiaKwh: r.tarifas?.energiaKwh ?? 0.89,
+          margemImprevistoPct: r.parametrosOperacao?.margemImprevistoPct ?? null,
+          margemMinPorParada: r.parametrosOperacao?.margemMinPorParada ?? null,
+          pesoCo2ReaisKg: r.parametrosOperacao?.pesoCo2ReaisKg ?? null,
           depositoNome: r.deposito?.nome ?? 'Depósito Principal',
           urlMaps: '',
           latitude: r.deposito?.latitude ?? -5.843444,
@@ -306,6 +410,31 @@ export class EmpresaPage implements OnDestroy {
 
   atualizarPreview() {
     this.theme.aplicarCores(this.f.corPrimaria, this.f.corSecundaria);
+  }
+
+  sugerirTarifasRegiao() {
+    this.carregandoSugestao.set(true);
+    this.erro.set('');
+    this.http.get<TarifaRegionalSugestao>(`/api/empresa/tarifas-regionais?uf=${encodeURIComponent(this.f.uf)}`).subscribe({
+      next: (sug) => {
+        this.carregandoSugestao.set(false);
+        this.f.gasolinaPorLitro = sug.gasolinaPorLitro;
+        this.f.etanolPorLitro = sug.etanolPorLitro;
+        this.f.dieselPorLitro = sug.dieselPorLitro;
+        this.f.energiaKwh = sug.energiaKwh;
+        this.sugestaoAplicada.set(sug);
+      },
+      error: (e) => {
+        this.carregandoSugestao.set(false);
+        this.erro.set(mensagemErro(e));
+      },
+    });
+  }
+
+  usarPadraoOptenOperacao() {
+    this.f.margemImprevistoPct = null;
+    this.f.margemMinPorParada = null;
+    this.f.pesoCo2ReaisKg = null;
   }
 
   aoEnviarLogo(ev: Event, tipo: 'dashboard' | 'relatorio') {
@@ -345,10 +474,14 @@ export class EmpresaPage implements OnDestroy {
     this.salvando.set(true); this.erro.set(''); this.sucesso.set('');
     const deposito: Record<string, unknown> = {
       nome: this.f.depositoNome,
+      uf: this.f.uf,
       latitude: Number(this.f.latitude),
       longitude: Number(this.f.longitude),
     };
     if (this.f.urlMaps.trim()) deposito['urlMaps'] = this.f.urlMaps.trim();
+
+    const numOuNulo = (v: number | string | null | undefined) =>
+      v === null || v === undefined || v === '' ? null : Number(v);
 
     this.http.patch<EmpresaResumo>('/api/empresa', {
       nomeFantasia: this.f.nomeFantasia,
@@ -361,8 +494,16 @@ export class EmpresaPage implements OnDestroy {
         modoPadrao: this.f.modoPadrao,
       },
       tarifas: {
-        combustivelPorLitro: Number(this.f.combustivelPorLitro),
+        combustivelPorLitro: Number(this.f.gasolinaPorLitro),
+        gasolinaPorLitro: Number(this.f.gasolinaPorLitro),
+        etanolPorLitro: Number(this.f.etanolPorLitro),
+        dieselPorLitro: Number(this.f.dieselPorLitro),
         energiaKwh: Number(this.f.energiaKwh),
+      },
+      parametrosOperacao: {
+        margemImprevistoPct: numOuNulo(this.f.margemImprevistoPct),
+        margemMinPorParada: numOuNulo(this.f.margemMinPorParada),
+        pesoCo2ReaisKg: numOuNulo(this.f.pesoCo2ReaisKg),
       },
     }).subscribe({
       next: (r) => {

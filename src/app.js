@@ -29,6 +29,7 @@ import routesAuth from './routes/auth.routes.js';
 import routesEmpresa from './routes/empresa.routes.js';
 import routesSuporte from './routes/suporte.routes.js';
 import routesAdmin from './routes/admin.routes.js';
+import routesDriver from './routes/driver.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '../public'); // build do Angular (ver Dockerfile)
@@ -66,7 +67,7 @@ const helmetSpa = helmet({
 const helmetSwagger = helmet({ contentSecurityPolicy: false });
 
 app.use((req, res, next) => {
-    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(self), microphone=()');
     return req.path.startsWith('/api-docs') ? helmetSwagger(req, res, next) : helmetSpa(req, res, next);
 });
 
@@ -95,6 +96,7 @@ app.get('/api/saude', (req, res) => {
     });
 });
 
+app.use('/api/v1/driver', routesDriver);
 app.use('/api/admin', routesAdmin);
 app.use('/api/empresa', routesEmpresa);
 app.use('/api/suporte', routesSuporte);

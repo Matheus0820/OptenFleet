@@ -6,6 +6,7 @@ export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.Login) },
   { path: 'validar', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
   { path: 'validar/:codigo', loadComponent: () => import('./pages/validar').then((m) => m.ValidarRelatorio) },
+  { path: 'campo/:token', loadComponent: () => import('./pages/campo').then((m) => m.CampoPage) },
   {
     path: '',
     canActivate: [authGuard],

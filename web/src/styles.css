@@ -37,3 +37,76 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* Estilo cartográfico assinatura Opt.en Fleet (Esmeralda / Midnight / Ruas) */
+.opten-map {
+  background-color: #edf7f2;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.opten-map-esmeralda {
+  background-color: #edf7f2;
+}
+.opten-map-esmeralda .leaflet-tile-pane {
+  filter: sepia(16%) hue-rotate(106deg) saturate(84%) contrast(1.04) brightness(1.03);
+  transition: filter .25s ease;
+}
+.opten-map-midnight {
+  background-color: #07151a;
+}
+.opten-map-midnight .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(155deg) brightness(86%) contrast(103%) saturate(85%);
+  transition: filter .25s ease;
+}
+.opten-map-ruas {
+  background-color: #f2efe9;
+}
+.opten-map-ruas .leaflet-tile-pane {
+  filter: none;
+  transition: filter .25s ease;
+}
+.opten-map .leaflet-popup-content-wrapper {
+  border-radius: 16px;
+  box-shadow: 0 12px 30px -6px rgba(15, 23, 42, .22);
+  border: 1px solid rgba(148, 163, 184, .22);
+  padding: 2px;
+}
+.opten-map .leaflet-popup-content {
+  margin: 12px 14px;
+}
+.opten-map .leaflet-control-attribution {
+  background: rgba(255, 255, 255, .82) !important;
+  backdrop-filter: blur(4px);
+  border-top-left-radius: 10px;
+  font-size: 9px;
+  color: #64748b;
+  padding: 2px 7px;
+}
+.opten-map-midnight .leaflet-control-attribution {
+  background: rgba(7, 21, 26, .84) !important;
+  color: #94a3b8;
+}
+.opten-map-midnight .leaflet-control-attribution a {
+  color: #6ee7b7;
+}
+@keyframes optenPulseRing {
+  0% { transform: scale(0.9); opacity: 0.78; }
+  70% { transform: scale(1.65); opacity: 0; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+.opten-pulse-ring {
+  animation: optenPulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+/* Câmera Em Trânsito (perspectiva 3D suave estilo Google Maps / Waze) */
+.opten-map-stage {
+  perspective: 920px;
+  overflow: hidden;
+}
+.opten-map-normal {
+  transform: none;
+  transition: transform .35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opten-map-transito {
+  transform: scale(1.26) rotateX(28deg) translateY(-4%);
+  transform-origin: 50% 62%;
+  transition: transform .45s cubic-bezier(0.22, 1, 0.36, 1);
+}

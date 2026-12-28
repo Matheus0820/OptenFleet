@@ -14,8 +14,14 @@ router.get('/', requirePermission('rotas:ver'), RotaController.findAll);
 router.post('/', requirePermission('rotas:gerar'), validatorRotas, verificarErros, RotaController.gerar);
 router.get('/:id/status', requirePermission('rotas:ver'), RotaController.status);
 router.get('/:id/eventos', requirePermission('rotas:ver'), RotaController.eventos);
+router.get('/:id/dias/:diaIdx/geometria', requirePermission('rotas:ver'), RotaController.geometriaDia);
+router.get('/:id/dias/:diaIdx/imprevistos', requirePermission('rotas:ver'), RotaController.imprevistosDia);
+router.delete('/imprevistos/:imprevistoId', requirePermission('rotas:gerar'), RotaController.resolverImprevisto);
+router.get('/:id/dias/:diaIdx/exportar', requirePermission('rotas:ver'), RotaController.exportarDia);
 router.get('/:id/dias/:diaIdx/sugestoes-equipe', requirePermission('rotas:gerar'), RotaController.sugestoesEquipe);
 router.patch('/:id/dias/:diaIdx/equipe', requirePermission('rotas:gerar'), RotaController.realocarEquipe);
+router.post('/:id/dias/:diaIdx/magic-link', requirePermission('rotas:gerar'), RotaController.gerarMagicLink);
+router.delete('/:id/dias/:diaIdx/magic-link', requirePermission('rotas:gerar'), RotaController.revogarMagicLink);
 router.get('/:id', requirePermission('rotas:ver'), RotaController.findById);
 router.delete('/:id', requirePermission('rotas:excluir'), RotaController.delete);
 

@@ -15,11 +15,17 @@ import {
 } from '../src/services/assinatura.service.js';
 import { montarBufferPlanilha } from '../src/services/planilha-relatorio.service.js';
 import { FrotaDto } from '../src/dtos/frota.dto.js';
+import { inferirTipoVeiculo } from '../src/models/frota.model.js';
 import { classificarSemaforoOcupacao } from '../src/services/jornada.service.js';
 import { lerCatalogoBaseArquivo } from '../src/services/catalogo-veiculo.service.js';
 import { detectarPropulsaoFipe, estimarFichaFipe } from '../src/services/fipe.service.js';
-import { fatorTransitoPorHorario } from '../src/services/routing-provider.service.js';
+import { decodificarFlexiblePolyline, fatorTransitoPorHorario } from '../src/services/routing-provider.service.js';
 import { estimarEtaSegundos } from '../src/services/rota-queue.service.js';
+import { gerarCsvParadas, gerarGpxRota, gerarTrechosGoogleMaps, montarTextoWhatsApp, urlAppleMaps, urlWaze } from '../src/services/exportacao-rota.service.js';
+import { hashDriverToken } from '../src/services/driver.service.js';
+import TarifasRegionaisService from '../src/services/tarifas-regionais.service.js';
+import { interpretarResultado, precoCombustivelParaVeiculo } from '../src/services/planejamento.js';
+import { escolherMelhorAlternativa, filtrarImprevistosNoTrajeto } from '../src/services/imprevisto-via.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -161,6 +167,10 @@ test('Fase 3 FrotaDto: veículo elétrico tem emissão zero e usa autonomiaBaseK
     assert.equal(diesel.emissaoCo2KgPorKm, 0.238);
     assert.equal(diesel.autonomiaKm, 800);
     assert.equal(diesel.emissoes.noxGPorKm, 0.08);
+    assert.equal(ev.tipoVeiculo, 'VAN');
+    assert.equal(inferirTipoVeiculo({ marca: 'Honda', modelo: 'CG 160 Cargo', alturaMetros: 1.15 }), 'MOTO');
+    assert.equal(inferirTipoVeiculo({ marca: 'Mercedes-Benz', modelo: 'Accelo 815', alturaMetros: 2.9 }), 'CAMINHAO');
+    assert.equal(inferirTipoVeiculo({ marca: 'BYD', modelo: 'Dolphin Mini', alturaMetros: 1.54 }), 'CARRO');
 });
 
 test('Fase 3 Catálogo PBEV & Semáforo de Ocupação: integridade da base e classificação de faixas', () => {
@@ -215,4 +225,122 @@ test('Fase 4 trânsito por horário e estimativa de ETA na fila de rotas', () =>
     const etaPequeno = estimarEtaSegundos({ numClientes: 5, numDias: 1, timeLimit: 10 });
     const etaGrande = estimarEtaSegundos({ numClientes: 40, numDias: 22, timeLimit: 20 });
     assert.ok(etaPequeno >= 3 && etaGrande > etaPequeno);
+
+    // Decodificação da Flexible Polyline oficial do HERE Routing v8 (exemplo oficial HERE)
+    const ptsHere = decodificarFlexiblePolyline('BFoz5xJ67i1B1B7PzIhaxL7Y');
+    assert.equal(ptsHere.length, 4);
+    assert.ok(Math.abs(ptsHere[0][0] - 50.10228) < 0.0001 && Math.abs(ptsHere[0][1] - 8.69821) < 0.0001);
+});
+
+test('Fase 5 exportação multi-plataforma: Google Maps em trechos (>9 paradas), Waze/Apple, CSV, GPX e hash Magic Link', () => {
+    const dep = { nome: 'Base Solar', latitude: -5.84, longitude: -35.20 };
+    const paradas12 = Array.from({ length: 12 }, (_, i) => ({
+        nome: `Cliente ${i + 1}`, tipoServico: 'Instalação', latitude: -5.84 - i * 0.002, longitude: -35.20 - i * 0.002,
+        chegada: '09:00', saida: '10:00', statusExecucao: 'PENDENTE',
+    }));
+
+    const trechos = gerarTrechosGoogleMaps(dep, paradas12);
+    assert.equal(trechos.length, 2);
+    assert.match(trechos[0].rotulo, /1–9/);
+    assert.match(trechos[1].rotulo, /10–12/);
+    assert.ok(urlWaze(-5.84, -35.2).includes('waze.com/ul'));
+    assert.ok(urlAppleMaps(-5.84, -35.2).includes('maps.apple.com'));
+
+    const rotaMock = { nome: 'Rota A1', deposito: dep, dias: [{ dia: 1, data: '2026-12-28', modelo: 'Kangoo', placa: 'ELV1E26', distanciaKm: 12, equipe: [], paradas: paradas12.slice(0, 2) }] };
+    const csv = gerarCsvParadas(rotaMock, 0);
+    assert.ok(csv.startsWith('\uFEFFordem,nome,tipo_servico'));
+    assert.ok(csv.includes('Cliente 1') && csv.includes('waze.com'));
+
+    const gpx = gerarGpxRota(rotaMock, 0, [[-5.84, -35.2], [-5.842, -35.202]]);
+    assert.ok(gpx.includes('<gpx version="1.1"') && gpx.includes('<wpt ') && gpx.includes('<trkpt '));
+
+    const wpp = montarTextoWhatsApp({ empresaNome: 'Solar RN', rota: rotaMock, dia: rotaMock.dias[0], magicLinkUrl: 'https://app.opten.com/campo/abc' });
+    assert.ok(wpp.includes('Solar RN') && wpp.includes('https://app.opten.com/campo/abc'));
+
+    const hash = hashDriverToken('a'.repeat(64));
+    assert.equal(hash.length, 64);
+});
+
+test('Fase 5 tarifas regionais (ANP + ANEEL) e custo diferenciado Diesel vs Gasolina vs Elétrico', async () => {
+    const ufs = TarifasRegionaisService.listarUfs();
+    assert.equal(ufs.length, 27);
+
+    const rn = await TarifasRegionaisService.obterSugestaoPorUf('rn');
+    assert.equal(rn.uf, 'RN');
+    assert.ok(rn.gasolinaPorLitro > 4 && rn.dieselPorLitro > 4 && rn.etanolPorLitro > 2 && rn.energiaKwh > 0.4);
+    assert.ok(rn.distribuidora.length > 0);
+
+    const sp = await TarifasRegionaisService.obterSugestaoPorUf('SP');
+    assert.equal(sp.uf, 'SP');
+    assert.notEqual(sp.distribuidora, rn.distribuidora);
+
+    await assert.rejects(() => TarifasRegionaisService.obterSugestaoPorUf('XX'), { statusCode: 400 });
+
+    const tarifas = { gasolinaPorLitro: 6.50, etanolPorLitro: 4.10, dieselPorLitro: 5.90, energiaKwh: 0.85 };
+    assert.equal(precoCombustivelParaVeiculo({ propulsao: 'DIESEL' }, tarifas), 5.90);
+    assert.equal(precoCombustivelParaVeiculo({ propulsao: 'FLEX' }, tarifas), 6.50);
+    assert.equal(precoCombustivelParaVeiculo({ propulsao: 'GASOLINA' }, tarifas), 6.50);
+
+    const planejado = interpretarResultado({
+        resultado: {
+            baselineDistanciaM: 200000,
+            naoAtendidos: [],
+            rotas: [
+                { dia: 1, veiculoId: 'v-diesel', distanciaM: 100000, tempoMin: 120, paradas: [{ clienteId: 'c1', chegadaMin: 500, saidaMin: 560 }] },
+                { dia: 1, veiculoId: 'v-flex', distanciaM: 100000, tempoMin: 120, paradas: [{ clienteId: 'c2', chegadaMin: 500, saidaMin: 560 }] },
+                { dia: 1, veiculoId: 'v-ev', distanciaM: 100000, tempoMin: 120, paradas: [{ clienteId: 'c3', chegadaMin: 500, saidaMin: 560 }] },
+            ],
+        },
+        deposito: { nome: 'Base', latitude: -5.84, longitude: -35.20 },
+        clientes: [
+            { id: 'c1', nome: 'C1', tipoServico: 'Instalação', latitude: -5.85, longitude: -35.21, urlMaps: '' },
+            { id: 'c2', nome: 'C2', tipoServico: 'Instalação', latitude: -5.86, longitude: -35.22, urlMaps: '' },
+            { id: 'c3', nome: 'C3', tipoServico: 'Instalação', latitude: -5.87, longitude: -35.23, urlMaps: '' },
+        ],
+        veiculos: [
+            { id: 'v-diesel', placa: 'DIE1A01', modelo: 'Hilux', propulsao: 'DIESEL', quilometroPorLitro: 10 },
+            { id: 'v-flex', placa: 'FLX1A02', modelo: 'Strada', propulsao: 'FLEX', quilometroPorLitro: 10 },
+            { id: 'v-ev', placa: 'ELV1A03', modelo: 'Kangoo EV', propulsao: 'ELETRICO', quilometroPorLitro: 0, consumoKwhPorKm: 0.2 },
+        ],
+        datas: [new Date('2026-12-28T00:00:00Z')],
+        tarifas,
+    });
+
+    const dDiesel = planejado.dias.find((d) => d.placa === 'DIE1A01');
+    const dFlex = planejado.dias.find((d) => d.placa === 'FLX1A02');
+    const dEv = planejado.dias.find((d) => d.placa === 'ELV1A03');
+    assert.equal(dDiesel.custoCombustivelReais, 59.0);
+    assert.equal(dFlex.custoCombustivelReais, 65.0);
+    assert.equal(dEv.custoCombustivelReais, 0);
+    assert.equal(dEv.custoEnergiaReais, 17.0);
+});
+
+test('Fase 5 imprevistos viários e recálculo inteligente: só sugere desvio quando reduz tempo ou evita bloqueio crítico', () => {
+    const viaAtual = [[-5.8400, -35.2000], [-5.8450, -35.2000], [-5.8500, -35.2000]];
+    const viaDesvio = [[-5.8400, -35.2000], [-5.8450, -35.2080], [-5.8500, -35.2000]];
+    const obraNoCaminho = { id: 'imp1', tipo: 'OBRA', severidade: 'ALTA', latitude: -5.8450, longitude: -35.2002, raioMetros: 180, atrasoEstimadoMin: 14 };
+    const acidenteLonge = { id: 'imp2', tipo: 'ACIDENTE', severidade: 'ALTA', latitude: -5.8800, longitude: -35.2500, raioMetros: 180, atrasoEstimadoMin: 18 };
+
+    const hits = filtrarImprevistosNoTrajeto(viaAtual, [obraNoCaminho, acidenteLonge]);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].id, 'imp1');
+
+    // Caso 1: desvio economiza tempo real (atual 10 + 14 = 24 min vs desvio 15 min -> economiza 9 min)
+    const comVantagem = escolherMelhorAlternativa({
+        duracaoBaseAtualMin: 10,
+        imprevistosNoCaminho: hits,
+        todosImprevistos: [obraNoCaminho],
+        alternativas: [{ fonte: 'osrm', coordenadas: viaDesvio, distanciaRealKm: 4.2, duracaoRealMin: 15 }],
+    });
+    assert.ok(comVantagem.sugestao?.maisVantajosa);
+    assert.equal(comVantagem.sugestao.economiaMin, 9);
+
+    // Caso 2: alternativa mais lenta (25 min vs 24 min) NÃO é sugerida
+    const semVantagem = escolherMelhorAlternativa({
+        duracaoBaseAtualMin: 10,
+        imprevistosNoCaminho: hits,
+        todosImprevistos: [obraNoCaminho],
+        alternativas: [{ fonte: 'osrm', coordenadas: viaDesvio, distanciaRealKm: 9.0, duracaoRealMin: 25 }],
+    });
+    assert.equal(semVantagem.sugestao, null);
 });

@@ -1,4 +1,5 @@
 import { co2KgPorKm, arredondar } from '../utils/co2.js';
+import { inferirTipoVeiculo } from '../models/frota.model.js';
 
 export class FrotaDto {
     constructor(frota) {
@@ -19,6 +20,7 @@ export class FrotaDto {
         this.modelo = frota.modelo;
         this.versao = frota.versao ?? '';
         this.propulsao = frota.propulsao ?? 'COMBUSTAO';
+        this.tipoVeiculo = inferirTipoVeiculo(frota);
         this.categoria = frota.categoria;
         this.anoFabricacao = frota.anoFabricacao;
         this.placa = frota.placa;

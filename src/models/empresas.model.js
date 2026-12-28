@@ -23,6 +23,7 @@ const empresaSchema = new mongoose.Schema({
     trialAte: { type: Date, default: null },
     deposito: {
         nome: { type: String, trim: true, default: 'Depósito Principal' },
+        uf: { type: String, trim: true, uppercase: true, default: 'RN' },
         latitude: { type: Number, default: -5.843444, min: -90, max: 90 },
         longitude: { type: Number, default: -35.199407, min: -180, max: 180 },
     },
@@ -35,8 +36,16 @@ const empresaSchema = new mongoose.Schema({
     },
     tarifas: {
         combustivelPorLitro: { type: Number, default: 6.19, min: 0 },
+        gasolinaPorLitro: { type: Number, default: 6.29, min: 0 },
+        etanolPorLitro: { type: Number, default: 4.59, min: 0 },
+        dieselPorLitro: { type: Number, default: 6.09, min: 0 },
         energiaKwh: { type: Number, default: 0.89, min: 0 },
         moeda: { type: String, default: 'BRL', trim: true },
+    },
+    parametrosOperacao: {
+        margemImprevistoPct: { type: Number, default: null, min: 0, max: 50 },
+        margemMinPorParada: { type: Number, default: null, min: 0, max: 60 },
+        pesoCo2ReaisKg: { type: Number, default: null, min: 0, max: 10 },
     },
     ativo: { type: Boolean, default: true },
 }, { timestamps: true });

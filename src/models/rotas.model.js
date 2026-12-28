@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 
 export const HORIZONTES = ['Diário', 'Semanal', 'Mensal'];
 export const STATUS_ROTA = ['NA_FILA', 'PROCESSANDO', 'CONCLUIDA', 'ERRO'];
+export const STATUS_PARADA_CAMPO = ['PENDENTE', 'EM_ATENDIMENTO', 'CONCLUIDA', 'NAO_ATENDIDA'];
+export const STATUS_DIA_CAMPO = ['PLANEJADA', 'EM_ANDAMENTO', 'CONCLUIDA'];
 
 const paradaSchema = new mongoose.Schema({
     cliente: { type: mongoose.Schema.Types.ObjectId, ref: 'Cliente' },
@@ -13,6 +15,11 @@ const paradaSchema = new mongoose.Schema({
     urlMaps: String,
     chegada: String, // HH:MM
     saida: String,
+    statusExecucao: { type: String, enum: STATUS_PARADA_CAMPO, default: 'PENDENTE' },
+    checkinEm: { type: Date, default: null },
+    checkoutEm: { type: Date, default: null },
+    observacaoCampo: { type: String, default: '' },
+    motivoNaoAtendimento: { type: String, default: '' },
 }, { _id: false });
 
 const membroEquipeSchema = new mongoose.Schema({
@@ -32,6 +39,7 @@ const diaSchema = new mongoose.Schema({
     placa: String,
     modelo: String,
     propulsao: { type: String, default: 'COMBUSTAO' },
+    tipoVeiculo: { type: String, default: 'CARRO' },
     alturaMetros: { type: Number, default: 1.85 },
     distanciaKm: Number,
     tempoMin: Number,
@@ -52,6 +60,9 @@ const diaSchema = new mongoose.Schema({
     custoTotalReais: { type: Number, default: 0 },
     equipe: { type: [membroEquipeSchema], default: [] },
     avisosEquipe: { type: [String], default: [] },
+    statusExecucao: { type: String, enum: STATUS_DIA_CAMPO, default: 'PLANEJADA' },
+    iniciadaEm: { type: Date, default: null },
+    finalizadaEm: { type: Date, default: null },
     mapsUrl: String,
     paradas: [paradaSchema],
 }, { _id: false });

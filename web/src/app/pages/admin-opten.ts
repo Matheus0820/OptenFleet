@@ -35,6 +35,8 @@ const ROTULOS_ACOES: Record<string, string> = {
   CONVIDAR_USUARIO: 'Convite de usuário enviado',
   GERAR_ROTA: 'Rota otimizada gerada',
   REALOCAR_EQUIPE_ROTA: 'Equipe realocada na rota',
+  GERAR_MAGIC_LINK_CAMPO: 'Magic Link de campo gerado',
+  REVOGAR_MAGIC_LINK_CAMPO: 'Magic Link de campo revogado',
   REMOVER_ROTA: 'Rota removida',
   CRIAR_TIPO_SERVICO: 'Tipo de serviço criado',
   ATUALIZAR_TIPO_SERVICO: 'Tipo de serviço atualizado',

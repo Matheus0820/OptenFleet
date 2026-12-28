@@ -1,6 +1,7 @@
 // Lógica pura de planejamento (sem banco): monta a entrada do solver e interpreta o resultado.
 import { co2Kg, litrosConsumidos, arredondar } from '../utils/co2.js';
 import { TEMPO_SERVICO_PADRAO_MIN } from '../models/clientes.model.js';
+import { inferirTipoVeiculo } from '../models/frota.model.js';
 
 // Dias úteis de execução por horizonte (seg–sex): diário 1, semanal 5, mensal 22.
 export const DIAS_POR_HORIZONTE = { 'Diário': 1, 'Semanal': 5, 'Mensal': 22 };
@@ -43,6 +44,14 @@ const expandirAusenciasDatas = (ausencias = []) => {
         }
     }
     return [...datas];
+};
+
+export const precoCombustivelParaVeiculo = (veiculo, tarifas = {}) => {
+    const prop = String(veiculo?.propulsao ?? 'COMBUSTAO').toUpperCase();
+    const padrao = Number(tarifas.combustivelPorLitro ?? 6.29);
+    if (prop === 'DIESEL') return Number(tarifas.dieselPorLitro ?? padrao);
+    if (prop === 'ETANOL') return Number(tarifas.etanolPorLitro ?? 4.59);
+    return Number(tarifas.gasolinaPorLitro ?? padrao);
 };
 
 export function montarEntrada({
@@ -134,13 +143,17 @@ export function montarEntrada({
         }),
         datasIso,
         tarifas: {
-            combustivelPorLitro: Number(tarifas.combustivelPorLitro ?? 6.19),
+            combustivelPorLitro: Number(tarifas.gasolinaPorLitro ?? tarifas.combustivelPorLitro ?? 6.29),
+            gasolinaPorLitro: Number(tarifas.gasolinaPorLitro ?? tarifas.combustivelPorLitro ?? 6.29),
+            etanolPorLitro: Number(tarifas.etanolPorLitro ?? 4.59),
+            dieselPorLitro: Number(tarifas.dieselPorLitro ?? tarifas.combustivelPorLitro ?? 6.09),
             energiaKwh: Number(tarifas.energiaKwh ?? 0.89),
         },
         configOperacao: {
             margemImprevistoPct: Number(configOperacao.margemImprevistoPct ?? 15),
             margemMinPorParada: Number(configOperacao.margemMinPorParada ?? 10),
             utilizacaoAlvoMaxPct: Number(configOperacao.utilizacaoAlvoMaxPct ?? 85),
+            pesoCo2ReaisKg: Number(configOperacao.pesoCo2ReaisKg ?? 0.45),
         },
         dias: DIAS_POR_HORIZONTE[horizonte],
         turno: { inicioMin: turno.inicioH * 60, fimMin: turno.fimH * 60 },
@@ -168,7 +181,7 @@ export function interpretarResultado({
 }) {
     const clientePorId = new Map(clientes.map((c) => [String(c.id), c]));
     const veiculoPorId = new Map(veiculos.map((v) => [String(v.id), v]));
-    const precoComb = Number(tarifas.combustivelPorLitro ?? 6.19);
+    const precoGasolinaRef = Number(tarifas.gasolinaPorLitro ?? tarifas.combustivelPorLitro ?? 6.29);
     const precoKwh = Number(tarifas.energiaKwh ?? 0.89);
 
     const resolverCor = (c) => {
@@ -197,10 +210,11 @@ export function interpretarResultado({
             const coG = ehEletrico ? 0 : arredondar(km * (v.emissoes?.coGPorKm ?? 0.25), 2);
             const mpG = ehEletrico ? 0 : arredondar(km * (v.emissoes?.mpGPorKm ?? 0.002), 3);
 
-            const custoCombustivelReais = ehEletrico ? 0 : arredondar(litros * precoComb, 2);
+            const precoCombVeiculo = precoCombustivelParaVeiculo(v, tarifas);
+            const custoCombustivelReais = ehEletrico ? 0 : arredondar(litros * precoCombVeiculo, 2);
             const custoEnergiaReais = ehEletrico ? arredondar(kwhConsumidos * precoKwh, 2) : 0;
             if (ehEletrico) {
-                const custoCombEquivalente = (km / 10.5) * precoComb;
+                const custoCombEquivalente = (km / 10.5) * precoGasolinaRef;
                 economiaEvReais += Math.max(0, custoCombEquivalente - custoEnergiaReais);
             }
 
@@ -235,6 +249,7 @@ export function interpretarResultado({
                 placa: v.placa,
                 modelo: v.modelo,
                 propulsao: v.propulsao ?? 'COMBUSTAO',
+                tipoVeiculo: inferirTipoVeiculo(v),
                 alturaMetros: v.alturaMetros ?? 1.85,
                 distanciaKm: arredondar(km),
                 tempoMin: r.tempoMin,
