@@ -24,14 +24,14 @@ const TEMA = 'opten.tema';
       </div>
     }
 
-    <div class="flex min-h-screen overflow-x-hidden bg-[#f8fafc] text-slate-800 transition-colors dark:bg-[#0b1120] dark:text-slate-200">
+    <div class="flex min-h-screen overflow-x-clip bg-[#f8fafc] text-slate-800 transition-colors dark:bg-[#0b1120] dark:text-slate-200">
       @if (menuAberto()) {
         <div class="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[1px] lg:hidden" (click)="menuAberto.set(false)"></div>
       }
 
-      <aside class="fixed inset-y-0 left-0 z-50 flex w-[264px] shrink-0 flex-col border-r border-slate-200/90 bg-white transition-transform duration-300 ease-in-out dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0"
+      <aside class="fixed inset-y-0 left-0 z-50 flex h-dvh w-[264px] shrink-0 flex-col border-r border-slate-200/90 bg-white transition-transform duration-300 ease-in-out dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-0 lg:self-start lg:translate-x-0"
              [class.translate-x-0]="menuAberto()" [class.-translate-x-full]="!menuAberto()">
-        <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4.5 dark:border-slate-800">
+        <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4.5 dark:border-slate-800">
           <div class="flex min-w-0 items-center gap-3">
             <img [src]="logoSidebar()" [alt]="auth.empresa()?.nomeFantasia || 'Opt.en Fleet'"
                  class="h-10 w-10 shrink-0 rounded-xl border border-slate-200/80 bg-slate-50 object-contain p-1 dark:border-slate-700 dark:bg-slate-800" />
@@ -53,7 +53,7 @@ const TEMA = 'opten.tema';
           <button type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800" aria-label="Fechar menu" (click)="menuAberto.set(false)"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
         </div>
 
-        <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Principal">
+        <nav class="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Principal">
           @for (grupo of gruposMenu(); track grupo.titulo) {
             <div>
               <p class="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ grupo.titulo }}</p>
@@ -86,7 +86,7 @@ const TEMA = 'opten.tema';
           }
         </nav>
 
-        <div class="border-t border-slate-100 p-3.5 space-y-3 dark:border-slate-800">
+        <div class="shrink-0 space-y-3 border-t border-slate-100 p-3.5 dark:border-slate-800">
           <button type="button" (click)="abrirPerfil(); menuAberto.set(false)"
                   class="flex w-full items-center gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/70 px-2.5 py-2 text-left transition-colors hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800">
             @if (auth.usuario()?.avatarUrl; as av) {
