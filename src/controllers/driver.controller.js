@@ -1,6 +1,9 @@
 import DriverService from '../services/driver.service.js';
 import RoutingProviderService from '../services/routing-provider.service.js';
 import ImprevistoViaService from '../services/imprevisto-via.service.js';
+import { env } from '../config/env.js';
+
+const resolverBaseUrl = (req) => env.publicAppUrl || `${req.protocol}://${req.get('host')}`;
 
 const pontosDoDia = (rota, dia, origemGps = null) => {
     const dep = rota.deposito;
@@ -122,6 +125,15 @@ class DriverController {
     }
     static async finalizar(req, res, next) {
         try { res.status(200).json(await DriverService.finalizarDia(req.params.token)); } catch (e) { next(e); }
+    }
+    static async atualizarLocalizacao(req, res, next) {
+        try { res.status(200).json(await DriverService.atualizarLocalizacao(req.params.token, req.body ?? {})); } catch (e) { next(e); }
+    }
+    static async estenderPrevisao(req, res, next) {
+        try { res.status(200).json(await DriverService.estenderPrevisaoParada(req.params.token, req.params.paradaIdx, req.body ?? {})); } catch (e) { next(e); }
+    }
+    static async gerarLinkCliente(req, res, next) {
+        try { res.status(201).json(await DriverService.gerarLinkCliente(req.params.token, req.params.paradaIdx, resolverBaseUrl(req))); } catch (e) { next(e); }
     }
 }
 

@@ -30,6 +30,10 @@ import BillingService, { calcularValorAssinatura } from '../src/services/billing
 import { agregarFaturamento } from '../src/services/admin-faturamento.service.js';
 import EmailService, { montarLayoutEmail } from '../src/services/email.service.js';
 import { hashTokenSenha, mascararEmail } from '../src/services/senha-token.service.js';
+import {
+    montarEstadoTrackingCliente,
+    ofuscarCoordenadaAproximada,
+} from '../src/services/cliente-tracking.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -440,4 +444,83 @@ test('Fase 7 SMTP & Tokens de Senha: modo simulado, templates HTML seguros e mas
     assert.equal(h1.length, 64);
     assert.equal(h1, h2);
     assert.notEqual(h1, hashTokenSenha('tok-teste-2'));
+});
+
+test('Portal de Acompanhamento do Cliente: máquina de estados, privacidade em fila e encerramento de rota', () => {
+    const empresa = { nomeFantasia: 'Solar RN', tema: { corPrimaria: '#10b981', corSecundaria: '#059669' } };
+    const rota = { _id: 'r1', nome: 'Rota A', deposito: { nome: 'Base', latitude: -5.84, longitude: -35.20 } };
+    const agora = new Date('2026-12-28T14:00:00Z');
+
+    const paradasBase = [
+        { nome: 'Cliente 1', tipoServico: 'Instalação', latitude: -5.81234, longitude: -35.21234, chegada: '09:00', saida: '10:00', statusExecucao: 'EM_ATENDIMENTO', checkinEm: new Date('2026-12-28T13:30:00Z') },
+        { nome: 'Cliente 2', tipoServico: 'Manutenção', latitude: -5.82500, longitude: -35.22500, chegada: '10:30', saida: '11:30', statusExecucao: 'PENDENTE' },
+        { nome: 'Cliente 3', tipoServico: 'Vistoria', latitude: -5.85000, longitude: -35.24000, chegada: '12:00', saida: '13:00', statusExecucao: 'PENDENTE' },
+    ];
+
+    // 1) AGENDADO (rota ainda não iniciada)
+    const agendado = montarEstadoTrackingCliente({
+        empresa, rota, diaIdx: 0, paradaIdx: 2, expiraEm: agora, agora,
+        dia: { statusExecucao: 'PLANEJADA', modelo: 'Hilux', equipe: [{ nome: 'Carlos Silva', funcao: 'Técnico' }], paradas: paradasBase },
+    });
+    assert.equal(agendado.estado, 'AGENDADO');
+    assert.equal(agendado.equipePosicao, null);
+    assert.equal(agendado.trajeto, null);
+
+    // 2) EM_FILA (2 clientes antes): mostra localização aproximada (ofuscada) + ETA, sem trajeto e sem lat/lng exata do Cliente 1
+    const emFila = montarEstadoTrackingCliente({
+        empresa, rota, diaIdx: 0, paradaIdx: 2, expiraEm: agora, agora,
+        dia: {
+            statusExecucao: 'EM_ANDAMENTO',
+            modelo: 'Hilux',
+            ultimaPosicao: { lat: -5.81234, lng: -35.21234, atualizadaEm: agora },
+            equipe: [{ nome: 'Carlos Silva', funcao: 'Técnico' }],
+            paradas: paradasBase,
+        },
+    });
+    assert.equal(emFila.estado, 'EM_FILA');
+    assert.equal(emFila.fila.paradasAntes, 2);
+    assert.ok(emFila.fila.etaMinutos > 0);
+    assert.ok(emFila.fila.horaPrevistaChegada);
+    assert.equal(emFila.equipePosicao.aproximada, true);
+    assert.equal(emFila.equipePosicao.emAtendimentoOutroLocal, true);
+    assert.equal(emFila.equipePosicao.raioMetros, 900);
+    assert.notEqual(emFila.equipePosicao.lat, -5.81234);
+    assert.equal(emFila.trajeto, null);
+
+    // 3) A_CAMINHO (anteriores concluídas): posição real + trajeto até o cliente
+    const paradasACaminho = paradasBase.map((p, i) => (i < 2 ? { ...p, statusExecucao: 'CONCLUIDA' } : { ...p }));
+    const aCaminho = montarEstadoTrackingCliente({
+        empresa, rota, diaIdx: 0, paradaIdx: 2, expiraEm: agora, agora,
+        dia: { statusExecucao: 'EM_ANDAMENTO', modelo: 'Hilux', ultimaPosicao: { lat: -5.845, lng: -35.235, atualizadaEm: agora }, paradas: paradasACaminho },
+    });
+    assert.equal(aCaminho.estado, 'A_CAMINHO');
+    assert.equal(aCaminho.equipePosicao.aproximada, false);
+    assert.ok(aCaminho.trajeto.coordenadas.length >= 2);
+
+    // 4) NO_LOCAL (equipe chegou): oculta rota/GPS e exibe previsão de término
+    const paradasNoLocal = paradasACaminho.map((p, i) => (i === 2 ? { ...p, statusExecucao: 'EM_ATENDIMENTO', checkinEm: new Date('2026-12-28T13:50:00Z') } : p));
+    const noLocal = montarEstadoTrackingCliente({
+        empresa, rota, diaIdx: 0, paradaIdx: 2, expiraEm: agora, agora,
+        dia: { statusExecucao: 'EM_ANDAMENTO', modelo: 'Hilux', ultimaPosicao: { lat: -5.85, lng: -35.24, atualizadaEm: agora }, paradas: paradasNoLocal },
+    });
+    assert.equal(noLocal.estado, 'NO_LOCAL');
+    assert.equal(noLocal.equipePosicao, null);
+    assert.equal(noLocal.trajeto, null);
+    assert.ok(noLocal.atendimento.horaPrevistaTermino);
+    assert.equal(noLocal.atendimento.minutosRestantes, 50);
+
+    // 5) CONCLUIDO: oculta rota/GPS e exibe resumo de conclusão
+    const paradasConcluidas = paradasNoLocal.map((p, i) => (i === 2 ? { ...p, statusExecucao: 'CONCLUIDA', checkoutEm: new Date('2026-12-28T14:35:00Z') } : p));
+    const concluido = montarEstadoTrackingCliente({
+        empresa, rota, diaIdx: 0, paradaIdx: 2, expiraEm: agora, agora,
+        dia: { statusExecucao: 'EM_ANDAMENTO', modelo: 'Hilux', ultimaPosicao: { lat: -5.86, lng: -35.25, atualizadaEm: agora }, paradas: paradasConcluidas },
+    });
+    assert.equal(concluido.estado, 'CONCLUIDO');
+    assert.equal(concluido.equipePosicao, null);
+    assert.equal(concluido.trajeto, null);
+    assert.equal(concluido.conclusao.duracaoRealMin, 45);
+
+    const aprox = ofuscarCoordenadaAproximada(-5.81234, -35.21234, 900);
+    assert.equal(aprox.aproximada, true);
+    assert.equal(aprox.raioMetros, 900);
 });

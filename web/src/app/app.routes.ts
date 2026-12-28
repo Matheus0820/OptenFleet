@@ -13,6 +13,7 @@ export const routes: Routes = [
   { path: 'legal', loadComponent: () => import('./pages/legal').then((m) => m.LegalPage) },
   { path: 'legal/:doc', loadComponent: () => import('./pages/legal').then((m) => m.LegalPage) },
   { path: 'campo/:token', loadComponent: () => import('./pages/campo').then((m) => m.CampoPage) },
+  { path: 'acompanhar/:token', loadComponent: () => import('./pages/acompanhar').then((m) => m.AcompanharPage) },
   {
     path: '',
     canActivate: [authGuard],

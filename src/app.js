@@ -30,6 +30,7 @@ import routesEmpresa from './routes/empresa.routes.js';
 import routesSuporte from './routes/suporte.routes.js';
 import routesAdmin from './routes/admin.routes.js';
 import routesDriver from './routes/driver.routes.js';
+import routesClienteTracking from './routes/cliente-tracking.routes.js';
 import routesBilling from './routes/billing.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -98,6 +99,7 @@ app.get('/api/saude', (req, res) => {
 });
 
 app.use('/api/v1/driver', routesDriver);
+app.use('/api/v1/tracking', routesClienteTracking);
 app.use('/api/billing', routesBilling);
 app.use('/api/admin', routesAdmin);
 app.use('/api/empresa', routesEmpresa);

@@ -1,6 +1,7 @@
 import RotaService from '../services/rotas.service.js';
 import RotaQueueService from '../services/rota-queue.service.js';
 import DriverService from '../services/driver.service.js';
+import ClienteTrackingService from '../services/cliente-tracking.service.js';
 import RoutingProviderService from '../services/routing-provider.service.js';
 import ImprevistoViaService from '../services/imprevisto-via.service.js';
 import {
@@ -252,6 +253,26 @@ class RotaController {
                 detalhes: { diaIdx: Number(req.params.diaIdx), revogados: resRev.revogados },
             });
             res.status(200).json(resRev);
+        } catch (e) { next(e); }
+    }
+    static async gerarLinkCliente(req, res, next) {
+        try {
+            const resultado = await ClienteTrackingService.gerarLinkCliente({
+                rotaId: req.params.id,
+                diaIdxBruto: req.params.diaIdx,
+                paradaIdxBruto: req.params.paradaIdx,
+                empresaId: req.empresaId,
+                usuario: req.usuario,
+                baseUrl: resolverBaseUrl(req),
+            });
+            await registrarAudit({
+                req,
+                acao: 'GERAR_LINK_TRACKING_CLIENTE',
+                recurso: 'Rota',
+                recursoId: req.params.id,
+                detalhes: { diaIdx: Number(req.params.diaIdx), paradaIdx: Number(req.params.paradaIdx) },
+            });
+            res.status(201).json(resultado);
         } catch (e) { next(e); }
     }
     static async delete(req, res, next) {

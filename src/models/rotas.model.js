@@ -15,11 +15,18 @@ const paradaSchema = new mongoose.Schema({
     urlMaps: String,
     chegada: String, // HH:MM
     saida: String,
+    duracaoPrevistaMin: { type: Number, default: null },
+    previsaoTerminoEm: { type: Date, default: null },
     statusExecucao: { type: String, enum: STATUS_PARADA_CAMPO, default: 'PENDENTE' },
     checkinEm: { type: Date, default: null },
     checkoutEm: { type: Date, default: null },
     observacaoCampo: { type: String, default: '' },
     motivoNaoAtendimento: { type: String, default: '' },
+    avaliacaoCliente: {
+        nota: { type: Number, min: 1, max: 5, default: null },
+        comentario: { type: String, default: '' },
+        avaliadoEm: { type: Date, default: null },
+    },
 }, { _id: false });
 
 const membroEquipeSchema = new mongoose.Schema({
@@ -63,6 +70,12 @@ const diaSchema = new mongoose.Schema({
     statusExecucao: { type: String, enum: STATUS_DIA_CAMPO, default: 'PLANEJADA' },
     iniciadaEm: { type: Date, default: null },
     finalizadaEm: { type: Date, default: null },
+    ultimaPosicao: {
+        lat: { type: Number, default: null },
+        lng: { type: Number, default: null },
+        precisaoM: { type: Number, default: null },
+        atualizadaEm: { type: Date, default: null },
+    },
     mapsUrl: String,
     paradas: [paradaSchema],
 }, { _id: false });

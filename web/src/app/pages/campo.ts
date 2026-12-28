@@ -615,23 +615,39 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
                         {{ enviando() ? 'Registrando…' : 'Cheguei · Fazer Check-in' }}
                       </button>
                     } @else {
-                      <div class="grid grid-cols-2 gap-2">
-                        <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'CONCLUIDA')"
-                                class="flex items-center justify-center gap-1.5 rounded-2xl py-3.5 text-xs font-black text-white shadow-lg transition active:scale-95 disabled:opacity-50"
-                                [style.backgroundColor]="r.empresa.corPrimaria">
-                          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>
-                          Concluir Parada
-                        </button>
-                        <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'NAO_ATENDIDA')"
-                                class="flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-3.5 text-xs font-black transition active:scale-95"
+                      <div class="space-y-2">
+                        <div class="grid grid-cols-2 gap-2">
+                          <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'CONCLUIDA')"
+                                  class="flex items-center justify-center gap-1.5 rounded-2xl py-3.5 text-xs font-black text-white shadow-lg transition active:scale-95 disabled:opacity-50"
+                                  [style.backgroundColor]="r.empresa.corPrimaria">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>
+                            Concluir Parada
+                          </button>
+                          <button type="button" [disabled]="enviando()" (click)="abrirCheckout(atual, 'NAO_ATENDIDA')"
+                                  class="flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-3.5 text-xs font-black transition active:scale-95"
+                                  [class]="ehMidnight()
+                                    ? 'border-red-900 bg-red-950/60 text-red-300 hover:bg-red-900/60'
+                                    : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+                            Ocorrência
+                          </button>
+                        </div>
+                        <button type="button" [disabled]="enviando()" (click)="estenderPrevisao(atual, 15)"
+                                class="w-full rounded-xl border py-2 text-[11px] font-bold transition"
                                 [class]="ehMidnight()
-                                  ? 'border-red-900 bg-red-950/60 text-red-300 hover:bg-red-900/60'
-                                  : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'">
-                          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
-                          Ocorrência
+                                  ? 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-800'
+                                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'">
+                          +15 min na previsão de término (avisa o cliente)
                         </button>
                       </div>
                     }
+                    <button type="button" [disabled]="enviando()" (click)="enviarLinkCliente(atual)"
+                            class="mt-2 w-full rounded-xl border py-2 text-[11px] font-bold transition"
+                            [class]="ehMidnight()
+                              ? 'border-emerald-900/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-950/70'
+                              : 'border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70'">
+                      Compartilhar link de acompanhamento com o cliente
+                    </button>
                   </div>
                 } @else if (r.dia.statusExecucao !== 'CONCLUIDA') {
                   <!-- FINALIZAR ROTA -->
@@ -911,6 +927,7 @@ export class CampoPage implements OnInit, OnDestroy {
   private ultimaPosGps: { lat: number; lng: number; ts: number } | null = null;
   private timerToastTema: ReturnType<typeof setTimeout> | null = null;
   private paradaAutoCheckinDisparada: number | null = null;
+  private ultimoHeartbeatGpsMs = 0;
   private navegouExternoParaParada: number | null = null;
   private readonly aoMudarVisibilidade = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -1147,6 +1164,30 @@ export class CampoPage implements OnInit, OnDestroy {
     }
 
     this.avaliarAutoCheckin(lat, lng);
+    this.enviarHeartbeatGps(lat, lng, Math.round(pos.coords.accuracy || 15));
+  }
+
+  private enviarHeartbeatGps(lat: number, lng: number, precisaoM: number) {
+    if (this.modoDemo || !this.token) return;
+    const d = this.dados();
+    if (!d || d.dia.statusExecucao !== 'EM_ANDAMENTO') return;
+    const agora = Date.now();
+    if (agora - this.ultimoHeartbeatGpsMs < 12_000) return;
+    this.ultimoHeartbeatGpsMs = agora;
+
+    this.http.post<{ ok: boolean; autoCheckinParadaIdx: number | null; roteiro: DriverRoteiroResposta | null }>(
+      `/api/v1/driver/${this.token}/localizacao`,
+      { lat, lng, precisaoM },
+    ).subscribe({
+      next: (res) => {
+        if (res.roteiro) {
+          this.dados.set(res.roteiro);
+          this.notificarSucesso('Chegada detectada automaticamente pelo GPS!');
+          this.redesenharCamadaRota();
+        }
+      },
+      error: () => { /* ignora falha transitória de rede */ },
+    });
   }
 
   private iniciarGps() {
@@ -1731,6 +1772,39 @@ export class CampoPage implements OnInit, OnDestroy {
         this.enviando.set(false);
         this.notificarSucesso(mc.status === 'CONCLUIDA' ? `Parada #${mc.parada.indice + 1} concluída!` : `Ocorrência registrada.`);
         this.redesenharCamadaRota();
+      },
+      error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
+    });
+  }
+
+  estenderPrevisao(p: DriverParada, minutos: number) {
+    if (this.modoDemo || !this.token) return;
+    this.enviando.set(true);
+    this.http.post<{ previsaoTerminoEm: string; roteiro: DriverRoteiroResposta }>(
+      `/api/v1/driver/${this.token}/paradas/${p.indice}/estender-previsao`,
+      { minutos },
+    ).subscribe({
+      next: (res) => {
+        this.dados.set(res.roteiro);
+        this.enviando.set(false);
+        this.notificarSucesso(`Previsão de término estendida em +${minutos} min!`);
+      },
+      error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
+    });
+  }
+
+  enviarLinkCliente(p: DriverParada) {
+    if (this.modoDemo || !this.token) return;
+    this.enviando.set(true);
+    this.http.post<{ urlAcompanhamento: string; urlWhatsApp: string }>(
+      `/api/v1/driver/${this.token}/paradas/${p.indice}/link-cliente`,
+      {},
+    ).subscribe({
+      next: (res) => {
+        this.enviando.set(false);
+        navigator.clipboard?.writeText(res.urlAcompanhamento).catch(() => {});
+        this.notificarSucesso(`Link copiado para ${p.nome}! Abrindo WhatsApp…`);
+        window.open(res.urlWhatsApp, '_blank', 'noopener,noreferrer');
       },
       error: (e) => { this.erro.set(mensagemErro(e)); this.enviando.set(false); },
     });

@@ -13,8 +13,13 @@ import {
     urlWhatsApp,
 } from './exportacao-rota.service.js';
 import { httpError, naoEncontrado } from '../utils/errors.js';
+import ClienteTrackingService, {
+    calcularDistanciaKm,
+    calcularDuracaoParadaMin,
+} from './cliente-tracking.service.js';
 
 const DIAS_VALIDADE_LINK = 7;
+const RAIO_AUTO_CHECKIN_KM = 0.12; // 120 metros
 
 export const hashDriverToken = (tokenBruto) =>
     crypto.createHash('sha256').update(String(tokenBruto ?? '')).digest('hex');
@@ -193,9 +198,91 @@ class DriverService {
         }
         parada.statusExecucao = 'EM_ATENDIMENTO';
         parada.checkinEm = parada.checkinEm ?? new Date();
+        if (!parada.previsaoTerminoEm) {
+            const durMin = calcularDuracaoParadaMin(parada);
+            parada.previsaoTerminoEm = new Date(new Date(parada.checkinEm).getTime() + durMin * 60_000);
+        }
         await rota.save();
 
         return montarRespostaDriver({ empresa, rota, dia, diaIdx: registro.diaIdx, expiraEm: registro.expiraEm });
+    }
+
+    static async atualizarLocalizacao(tokenBruto, { lat, lng, precisaoM = null }) {
+        const nLat = Number(lat);
+        const nLng = Number(lng);
+        if (!Number.isFinite(nLat) || !Number.isFinite(nLng) || Math.abs(nLat) > 90 || Math.abs(nLng) > 180) {
+            throw httpError(400, 'Coordenadas GPS inválidas.');
+        }
+
+        const { registro, rota, dia, empresa } = await this._validarToken(tokenBruto);
+        const agora = new Date();
+        dia.ultimaPosicao = {
+            lat: nLat,
+            lng: nLng,
+            precisaoM: Number.isFinite(Number(precisaoM)) ? Number(precisaoM) : null,
+            atualizadaEm: agora,
+        };
+
+        let autoCheckinParadaIdx = null;
+        if (dia.statusExecucao === 'EM_ANDAMENTO') {
+            const proxIdx = (dia.paradas ?? []).findIndex((p) => (p.statusExecucao ?? 'PENDENTE') === 'PENDENTE');
+            const existeEmAtendimento = (dia.paradas ?? []).some((p) => p.statusExecucao === 'EM_ATENDIMENTO');
+            if (!existeEmAtendimento && proxIdx >= 0) {
+                const prox = dia.paradas[proxIdx];
+                const distKm = calcularDistanciaKm(nLat, nLng, prox.latitude, prox.longitude);
+                if (distKm !== null && distKm <= RAIO_AUTO_CHECKIN_KM) {
+                    prox.statusExecucao = 'EM_ATENDIMENTO';
+                    prox.checkinEm = prox.checkinEm ?? agora;
+                    const durMin = calcularDuracaoParadaMin(prox);
+                    prox.previsaoTerminoEm = new Date(agora.getTime() + durMin * 60_000);
+                    autoCheckinParadaIdx = proxIdx;
+                }
+            }
+        }
+
+        await rota.save();
+        return {
+            ok: true,
+            autoCheckinParadaIdx,
+            roteiro: autoCheckinParadaIdx !== null
+                ? montarRespostaDriver({ empresa, rota, dia, diaIdx: registro.diaIdx, expiraEm: registro.expiraEm })
+                : null,
+        };
+    }
+
+    static async estenderPrevisaoParada(tokenBruto, paradaIdxBruto, { minutos = 15 } = {}) {
+        const extra = Number(minutos);
+        if (!Number.isFinite(extra) || extra < 5 || extra > 180) {
+            throw httpError(400, 'Informe entre 5 e 180 minutos para ajustar a previsão.');
+        }
+        const { registro, rota, dia, empresa } = await this._validarToken(tokenBruto);
+        const idx = Number(paradaIdxBruto);
+        const parada = dia.paradas?.[idx];
+        if (!Number.isInteger(idx) || !parada) throw naoEncontrado('Parada');
+
+        const base = parada.previsaoTerminoEm
+            ? new Date(parada.previsaoTerminoEm)
+            : new Date((parada.checkinEm ? new Date(parada.checkinEm) : new Date()).getTime() + calcularDuracaoParadaMin(parada) * 60_000);
+        const novaPrevisao = new Date(Math.max(Date.now(), base.getTime()) + extra * 60_000);
+        parada.previsaoTerminoEm = novaPrevisao;
+        await rota.save();
+
+        return {
+            previsaoTerminoEm: novaPrevisao.toISOString(),
+            roteiro: montarRespostaDriver({ empresa, rota, dia, diaIdx: registro.diaIdx, expiraEm: registro.expiraEm }),
+        };
+    }
+
+    static async gerarLinkCliente(tokenBruto, paradaIdxBruto, baseUrl) {
+        const { registro, rota } = await this._validarToken(tokenBruto);
+        return ClienteTrackingService.gerarLinkCliente({
+            rotaId: rota._id,
+            diaIdxBruto: registro.diaIdx,
+            paradaIdxBruto,
+            empresaId: registro.empresa,
+            usuario: { nome: 'Equipe em Campo' },
+            baseUrl,
+        });
     }
 
     static async checkoutParada(tokenBruto, paradaIdxBruto, { status = 'CONCLUIDA', observacao = '', motivo = '' }) {

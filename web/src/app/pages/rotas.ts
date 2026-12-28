@@ -400,7 +400,7 @@ interface ExportLinksDia {
 
                 <!-- SEQUÊNCIA DE PARADAS -->
                 <ol class="space-y-2 border-l-2 border-emerald-200 pl-4 dark:border-emerald-900">
-                  @for (p of d.paradas; track p.cliente) {
+                  @for (p of d.paradas; track p.cliente; let pIdx = $index) {
                     <li class="flex flex-wrap items-center gap-2 text-sm">
                       <span class="font-mono text-xs font-black text-emerald-600 dark:text-emerald-400">{{ p.chegada }}–{{ p.saida }}</span>
                       <span class="font-bold dark:text-white">{{ p.nome }}</span>
@@ -415,6 +415,12 @@ interface ExportLinksDia {
                           {{ p.statusExecucao === 'CONCLUIDA' ? 'Concluída' : (p.statusExecucao === 'NAO_ATENDIDA' ? 'Não atendida' : 'Em campo') }}
                         </span>
                       }
+                      @if (auth.temPermissao('rotas:gerar')) {
+                        <button type="button" (click)="abrirLinkCliente(r.id, diaIdx, pIdx)"
+                                class="ml-auto inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[10px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                          Link do Cliente
+                        </button>
+                      }
                     </li>
                   }
                 </ol>
@@ -423,6 +429,40 @@ interface ExportLinksDia {
           }
         </div>
       </section>
+    }
+
+    <!-- MODAL LINK DE ACOMPANHAMENTO DO CLIENTE -->
+    @if (clienteLinkModalAberto()) {
+      <app-modal titulo="Link de Acompanhamento do Cliente"
+                 subtitulo="O cliente acompanha a aproximação da equipe com privacidade e deixa de ver a rota após a chegada e conclusão."
+                 (fechar)="clienteLinkModalAberto.set(false)">
+        @if (gerandoClienteLink()) {
+          <p class="py-6 text-center text-sm text-gray-400">Gerando link seguro para o cliente…</p>
+        } @else if (clienteLinkDados(); as cl) {
+          <div class="space-y-4">
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+              <p class="label">Link exclusivo para {{ cl.clienteNome }}</p>
+              <div class="mt-1.5 flex items-center gap-2">
+                <input class="input font-mono text-xs" [value]="cl.urlAcompanhamento" readonly />
+                <button type="button" (click)="copiarLinkCliente(cl.urlAcompanhamento)" class="btn-dark shrink-0 py-2.5! text-xs">
+                  {{ copiadoClienteLink() ? 'Copiado!' : 'Copiar' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <a [href]="cl.urlAcompanhamento" target="_blank" rel="noopener noreferrer"
+                 class="btn-primary w-full justify-center text-center">
+                Visualizar tela do cliente ↗
+              </a>
+              <a [href]="cl.urlWhatsApp" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-white px-4 py-3 text-xs font-black text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-gray-900 dark:text-emerald-300">
+                Enviar no WhatsApp ↗
+              </a>
+            </div>
+          </div>
+        }
+      </app-modal>
     }
 
     <!-- MODAL MAGIC LINK / MODO CAMPO / WHATSAPP -->
@@ -963,6 +1003,39 @@ export class Rotas implements OnDestroy {
         this.salvandoRealoc.set(false);
       },
     });
+  }
+
+  clienteLinkModalAberto = signal(false);
+  gerandoClienteLink = signal(false);
+  copiadoClienteLink = signal(false);
+  clienteLinkDados = signal<{ urlAcompanhamento: string; urlWhatsApp: string; clienteNome: string } | null>(null);
+
+  abrirLinkCliente(rotaId: string, diaIdx: number, paradaIdx: number) {
+    this.clienteLinkModalAberto.set(true);
+    this.gerandoClienteLink.set(true);
+    this.copiadoClienteLink.set(false);
+    this.clienteLinkDados.set(null);
+    this.http.post<{ urlAcompanhamento: string; urlWhatsApp: string; clienteNome: string }>(
+      `/api/rotas/${rotaId}/dias/${diaIdx}/paradas/${paradaIdx}/link-cliente`,
+      {},
+    ).subscribe({
+      next: (res) => {
+        this.clienteLinkDados.set(res);
+        this.gerandoClienteLink.set(false);
+      },
+      error: (e) => {
+        this.erro.set(mensagemErro(e));
+        this.gerandoClienteLink.set(false);
+        this.clienteLinkModalAberto.set(false);
+      },
+    });
+  }
+
+  copiarLinkCliente(url: string) {
+    navigator.clipboard?.writeText(url).then(() => {
+      this.copiadoClienteLink.set(true);
+      setTimeout(() => this.copiadoClienteLink.set(false), 2000);
+    }).catch(() => {});
   }
 
   pedirRemocao(r: Rota, ev: Event) {

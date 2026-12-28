@@ -22,6 +22,7 @@ router.get('/:id/dias/:diaIdx/sugestoes-equipe', requirePermission('rotas:gerar'
 router.patch('/:id/dias/:diaIdx/equipe', requirePermission('rotas:gerar'), RotaController.realocarEquipe);
 router.post('/:id/dias/:diaIdx/magic-link', requirePermission('rotas:gerar'), RotaController.gerarMagicLink);
 router.delete('/:id/dias/:diaIdx/magic-link', requirePermission('rotas:gerar'), RotaController.revogarMagicLink);
+router.post('/:id/dias/:diaIdx/paradas/:paradaIdx/link-cliente', requirePermission('rotas:gerar'), RotaController.gerarLinkCliente);
 router.get('/:id', requirePermission('rotas:ver'), RotaController.findById);
 router.delete('/:id', requirePermission('rotas:excluir'), RotaController.delete);
 

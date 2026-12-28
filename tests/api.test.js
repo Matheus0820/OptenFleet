@@ -63,6 +63,7 @@ test('RBAC: Colaborador/Técnico não escreve em clientes/frota/rotas nem lê fr
     assert.equal((await chamar('/api/frota/catalogo/modelos', { auth: colab })).status, 403);
     assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/equipe', { metodo: 'PATCH', auth: colab, corpo: { colaboradorIds: [] } })).status, 403);
     assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/magic-link', { metodo: 'POST', auth: colab })).status, 403);
+    assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/paradas/0/link-cliente', { metodo: 'POST', auth: colab })).status, 403);
     assert.equal((await chamar('/api/billing/checkout', { metodo: 'POST', auth: colab, corpo: { plano: 'Pro' } })).status, 403);
     assert.equal((await chamar('/api/empresa/lgpd/exportar', { auth: colab })).status, 403);
     assert.equal((await chamar('/api/empresa/lgpd/encerramento', { metodo: 'POST', auth: colab })).status, 403);
@@ -85,6 +86,8 @@ test('Fase 7 Auth Senha por E-mail: rotas públicas validam formato de token e e
 test('Fase 5 Driver API pública: /api/v1/driver/:token rejeita token inválido com 404', async () => {
     const r = await chamar('/api/v1/driver/token-invalido-123');
     assert.equal(r.status, 404);
+    const t = await chamar('/api/v1/tracking/token-invalido-123');
+    assert.equal(t.status, 404);
 });
 
 test('Fase 2 validação pública: /api/validar/:codigo é pública e rejeita código malformado com 404', async () => {
