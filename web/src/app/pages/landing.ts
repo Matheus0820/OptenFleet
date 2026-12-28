@@ -429,7 +429,7 @@ const FAQS = [
                   </div>
                   <p class="text-xs text-slate-500">{{ p.subtitulo }}</p>
                   <div class="tabular-nums">
-                    <span class="text-3xl font-extrabold text-slate-950">R$ {{ p.preco }}</span>
+                    <span class="text-3xl font-extrabold text-slate-950">R$ {{ p.preco | number: '1.0-0' }}</span>
                     <span class="text-xs text-slate-400">/mês</span>
                     <p class="mt-0.5 text-[11px] font-semibold text-emerald-700">{{ p.econ }}</p>
                   </div>

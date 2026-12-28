@@ -139,7 +139,7 @@ interface TrackingResposta {
             </div>
 
             <div class="grid grid-cols-4 gap-2 text-center text-[11px] font-bold">
-              @for (etapa of etapas; track etapa.id; let i = $index) {
+              @for (etapa of etapas(); track etapa.id; let i = $index) {
                 <div class="space-y-1.5">
                   <div class="mx-auto h-1.5 w-full rounded-full transition-colors"
                        [style.backgroundColor]="indiceEtapa() >= i ? d.empresa.corPrimaria : '#e2e8f0'"></div>
@@ -382,12 +382,12 @@ export class AcompanharPage implements OnInit, OnDestroy {
   enviandoAvaliacao = signal(false);
   erroAvaliacao = signal('');
 
-  readonly etapas = [
+  readonly etapas = computed(() => [
     { id: 'AGENDADO', label: 'Agendado' },
-    { id: 'A_CAMINHO', label: 'A caminho' },
+    { id: 'A_CAMINHO', label: this.dados()?.estado === 'EM_FILA' ? 'Na fila' : 'A caminho' },
     { id: 'NO_LOCAL', label: 'No local' },
     { id: 'CONCLUIDO', label: 'Concluído' },
-  ];
+  ]);
 
   indiceEtapa = computed(() => {
     const est = this.dados()?.estado;
@@ -475,8 +475,9 @@ export class AcompanharPage implements OnInit, OnDestroy {
     }
 
     if (!this.map) {
-      this.map = L.map(el, { zoomControl: true, attributionControl: false });
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      this.map = L.map(el, { zoomControl: true, attributionControl: true });
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap · Opt.en Fleet',
         maxZoom: 19,
       }).addTo(this.map);
       this.camadaGrupo = L.layerGroup().addTo(this.map);
