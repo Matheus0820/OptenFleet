@@ -9,10 +9,10 @@ import { RouterLink } from '@angular/router';
   selector: 'app-auth-backdrop',
   imports: [RouterLink],
   template: `
-    <div #wrap class="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#0b1120] p-4 sm:p-6">
+    <div #wrap class="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#f1faf5] via-[#f8fafc] to-[#edf5f1] p-4 sm:p-6 dark:from-[#0b1120] dark:via-[#0b1120] dark:to-[#0f172a]">
       <canvas #canvas class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
 
-      <div class="relative z-10 w-full rounded-2xl border border-white/25 bg-white/95 p-7 shadow-2xl backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/95 sm:p-9"
+      <div class="relative z-10 w-full rounded-2xl border border-slate-200/90 bg-white/95 p-7 shadow-xl shadow-slate-900/5 backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/95 dark:shadow-2xl sm:p-9"
            [class.max-w-md]="largura() === 'padrao'"
            [class.max-w-lg]="largura() === 'largo'">
         <div class="mb-6 flex items-center justify-between gap-3">
@@ -102,6 +102,7 @@ export class AuthBackdrop implements AfterViewInit, OnDestroy {
       this.resizeObs.observe(wrap);
 
       const desenharFrame = (mover: boolean) => {
+        const dark = document.documentElement.classList.contains('dark');
         ctx.clearRect(0, 0, w, h);
         for (let i = 0; i < nos.length; i++) {
           const a = nos[i];
@@ -116,7 +117,9 @@ export class AuthBackdrop implements AfterViewInit, OnDestroy {
             const b = nos[j];
             const dist = Math.hypot(a.x - b.x, a.y - b.y);
             if (dist < 135) {
-              ctx.strokeStyle = `rgba(16, 185, 129, ${(1 - dist / 135) * 0.32})`;
+              ctx.strokeStyle = dark
+                ? `rgba(16, 185, 129, ${(1 - dist / 135) * 0.34})`
+                : `rgba(5, 150, 105, ${(1 - dist / 135) * 0.22})`;
               ctx.lineWidth = 1;
               ctx.beginPath();
               ctx.moveTo(a.x, a.y);
@@ -127,7 +130,9 @@ export class AuthBackdrop implements AfterViewInit, OnDestroy {
 
           const dm = Math.hypot(a.x - mouse.x, a.y - mouse.y);
           if (dm < 150) {
-            ctx.strokeStyle = `rgba(52, 211, 153, ${(1 - dm / 150) * 0.65})`;
+            ctx.strokeStyle = dark
+              ? `rgba(52, 211, 153, ${(1 - dm / 150) * 0.65})`
+              : `rgba(5, 150, 105, ${(1 - dm / 150) * 0.48})`;
             ctx.lineWidth = 1.2;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
@@ -135,7 +140,7 @@ export class AuthBackdrop implements AfterViewInit, OnDestroy {
             ctx.stroke();
           }
 
-          ctx.fillStyle = 'rgba(52, 211, 153, 0.82)';
+          ctx.fillStyle = dark ? 'rgba(52, 211, 153, 0.82)' : 'rgba(5, 150, 105, 0.58)';
           ctx.beginPath();
           ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
           ctx.fill();
