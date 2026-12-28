@@ -151,12 +151,12 @@ const vazio = () => ({
               @if (auth.temPermissao('clientes:gerenciar')) {
                 <td class="px-5 py-3.5 text-right">
                   <div class="inline-flex items-center gap-1">
-                    <button class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-white"
-                            type="button" [attr.aria-label]="'Editar ' + c.nome" (click)="editar(c)">
-                      Editar
+                    <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+                            type="button" title="Editar cliente" [attr.aria-label]="'Editar ' + c.nome" (click)="editar(c)">
+                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                     </button>
                     <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-                            type="button" [attr.aria-label]="'Remover ' + c.nome" (click)="pedirRemocao(c)">
+                            type="button" title="Remover cliente" [attr.aria-label]="'Remover ' + c.nome" (click)="pedirRemocao(c)">
                       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
                     </button>
                   </div>

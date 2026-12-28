@@ -190,13 +190,13 @@ interface ExportLinksDia {
               </td>
               <td class="px-5 py-3.5 text-right">
                 <div class="inline-flex items-center gap-1">
-                  <button type="button" (click)="ver(r.id); $event.stopPropagation()"
-                          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-white">
-                    Abrir mapa
+                  <button type="button" title="Abrir mapa e detalhes" [attr.aria-label]="'Abrir mapa de ' + r.nome" (click)="ver(r.id); $event.stopPropagation()"
+                          class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-400">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
                   </button>
                   @if (auth.temPermissao('rotas:excluir')) {
                     <button class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-                            type="button" [attr.aria-label]="'Remover ' + r.nome" (click)="pedirRemocao(r, $event)">
+                            type="button" title="Remover rota" [attr.aria-label]="'Remover ' + r.nome" (click)="pedirRemocao(r, $event)">
                       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
                     </button>
                   }
