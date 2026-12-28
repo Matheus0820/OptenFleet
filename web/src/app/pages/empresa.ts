@@ -7,7 +7,7 @@ import { Api, mensagemErro } from '../core/api';
 import { Auth } from '../core/auth';
 import { EmpresaResumo, TarifaRegionalSugestao } from '../core/models';
 import { COR_PRIMARIA_PADRAO, COR_SECUNDARIA_PADRAO, ThemeService } from '../core/theme';
-import { Alerta, Modal } from '../shared/ui';
+import { Alerta, ColorPickerOpten, Modal } from '../shared/ui';
 
 const UFS_LISTA: { uf: string; estado: string }[] = [
   { uf: 'AC', estado: 'Acre' }, { uf: 'AL', estado: 'Alagoas' }, { uf: 'AM', estado: 'Amazonas' },
@@ -32,7 +32,7 @@ const PALETAS = [
 
 @Component({
   selector: 'app-empresa',
-  imports: [FormsModule, DatePipe, RouterLink, Alerta, Modal],
+  imports: [FormsModule, DatePipe, RouterLink, Alerta, ColorPickerOpten, Modal],
   template: `
     <div class="mb-6">
       <h2 class="text-lg font-bold text-gray-800 dark:text-white">Aparência, White-Label & Configurações da Empresa</h2>
@@ -224,17 +224,11 @@ const PALETAS = [
               <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
                 <div>
                   <label class="label" for="corP">Cor primária</label>
-                  <div class="flex items-center gap-2">
-                    <input id="corP" class="h-10 w-12 cursor-pointer rounded-xl border border-gray-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-800" type="color" name="corP" [(ngModel)]="f.corPrimaria" (ngModelChange)="atualizarPreview()" />
-                    <input class="input font-mono text-xs" name="corPHex" [(ngModel)]="f.corPrimaria" (ngModelChange)="atualizarPreview()" pattern="^#[0-9a-fA-F]{6}$" />
-                  </div>
+                  <app-color-picker inputId="corP" [valor]="f.corPrimaria" (valorChange)="f.corPrimaria = $event; atualizarPreview()" />
                 </div>
                 <div>
                   <label class="label" for="corS">Cor secundária (destaque/hover)</label>
-                  <div class="flex items-center gap-2">
-                    <input id="corS" class="h-10 w-12 cursor-pointer rounded-xl border border-gray-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-800" type="color" name="corS" [(ngModel)]="f.corSecundaria" (ngModelChange)="atualizarPreview()" />
-                    <input class="input font-mono text-xs" name="corSHex" [(ngModel)]="f.corSecundaria" (ngModelChange)="atualizarPreview()" pattern="^#[0-9a-fA-F]{6}$" />
-                  </div>
+                  <app-color-picker inputId="corS" [valor]="f.corSecundaria" (valorChange)="f.corSecundaria = $event; atualizarPreview()" />
                 </div>
                 <div>
                   <label class="label" for="modo">Modo padrão</label>

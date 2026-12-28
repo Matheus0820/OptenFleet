@@ -684,3 +684,271 @@ export class Alerta {
   texto = input<string | null>('');
   tipo = input<'erro' | 'aviso'>('erro');
 }
+
+const CORES_RAPIDAS = [
+  '#10b981', '#059669', '#0d9488', '#0284c7', '#2563eb', '#4f46e5',
+  '#7c3aed', '#db2777', '#e11d48', '#ea580c', '#d97706', '#0f172a',
+];
+
+function hexParaRgb(hex: string): [number, number, number] {
+  const limpo = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.slice(1) : '10b981';
+  return [
+    parseInt(limpo.slice(0, 2), 16),
+    parseInt(limpo.slice(2, 4), 16),
+    parseInt(limpo.slice(4, 6), 16),
+  ];
+}
+
+function rgbParaHex(r: number, g: number, b: number): string {
+  const c = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+
+function hexParaHsv(hex: string): { h: number; s: number; v: number } {
+  const [r8, g8, b8] = hexParaRgb(hex);
+  const r = r8 / 255; const g = g8 / 255; const b = b8 / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  return { h, s: max === 0 ? 0 : d / max, v: max };
+}
+
+function hsvParaHex(h: number, s: number, v: number): string {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0; let g = 0; let b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  return rgbParaHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
+function contrasteComBranco(hex: string): number {
+  const [r, g, b] = hexParaRgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (lum + 0.05);
+}
+
+@Component({
+  selector: 'app-color-picker',
+  host: {
+    class: 'relative block',
+    '[class.z-50]': 'aberto()',
+    '(document:mousedown)': 'aoClicarFora($event)',
+    '(document:keydown.escape)': 'aberto.set(false)',
+  },
+  template: `
+    <div class="input flex w-full items-center gap-2 py-1.5! pl-2! pr-2.5! text-xs focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-200">
+      <button type="button"
+              (click)="alternar()"
+              [attr.aria-expanded]="aberto()"
+              aria-haspopup="dialog"
+              aria-label="Abrir seletor de cor"
+              class="h-7 w-8 shrink-0 rounded-lg border border-black/10 shadow-inner transition-transform hover:scale-105"
+              [style.background-color]="corSegura()"></button>
+
+      <input type="text"
+             [id]="inputId()"
+             maxlength="7"
+             autocomplete="off"
+             [value]="textoHex()"
+             (focus)="abrir()"
+             (input)="aoDigitarHex($event)"
+             (blur)="aoSairHex()"
+             placeholder="#10b981"
+             class="w-full min-w-0 bg-transparent font-mono text-xs font-bold uppercase text-gray-800 outline-none dark:text-white" />
+
+      <button type="button" (click)="alternar()" aria-label="Alternar paleta"
+              class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200">
+        <svg class="h-3.5 w-3.5 transition-transform" [class.rotate-180]="aberto()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    @if (aberto()) {
+      <div role="dialog" aria-label="Seletor de cor"
+           (mousedown)="$event.preventDefault()"
+           class="absolute left-0 z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
+        <!-- Área 2D Saturação × Brilho -->
+        <div #svArea
+             (pointerdown)="iniciarArrastoSv($event, svArea)"
+             class="relative h-36 w-full cursor-crosshair touch-none overflow-hidden rounded-xl border border-black/10 select-none"
+             [style.background-color]="corMatizPura()">
+          <div class="pointer-events-none absolute inset-0" style="background: linear-gradient(to right, #ffffff, rgba(255,255,255,0))"></div>
+          <div class="pointer-events-none absolute inset-0" style="background: linear-gradient(to top, #000000, rgba(0,0,0,0))"></div>
+          <div class="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md ring-1 ring-black/30"
+               [style.left.%]="sat() * 100"
+               [style.top.%]="(1 - val()) * 100"
+               [style.background-color]="corSegura()"></div>
+        </div>
+
+        <!-- Barra de Matiz (Hue) -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-gray-400">
+            <span>Matiz</span>
+            <span class="font-mono text-gray-500 dark:text-gray-300">{{ hueGraus() }}°</span>
+          </div>
+          <div #hueBar
+               (pointerdown)="iniciarArrastoHue($event, hueBar)"
+               class="relative h-3.5 w-full cursor-pointer touch-none rounded-full border border-black/10 select-none"
+               style="background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)">
+            <div class="pointer-events-none absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-black/30"
+                 [style.left.%]="(hue() / 360) * 100"
+                 [style.background-color]="corMatizPura()"></div>
+          </div>
+        </div>
+
+        <!-- Preview + Contraste WCAG -->
+        <div class="flex items-center justify-between gap-2 rounded-xl bg-gray-50 px-2.5 py-2 dark:bg-gray-800/70">
+          <div class="flex items-center gap-2">
+            <span class="h-6 w-6 rounded-lg border border-black/10" [style.background-color]="corSegura()"></span>
+            <span class="font-mono text-xs font-extrabold uppercase text-gray-800 dark:text-white">{{ corSegura() }}</span>
+          </div>
+          <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                [class]="contraste() >= 4.5
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : contraste() >= 3
+                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                    : 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'">
+            {{ contraste() >= 4.5 ? 'Contraste ótimo' : contraste() >= 3 ? 'Contraste médio' : 'Tom claro' }}
+          </span>
+        </div>
+
+        <!-- Swatches rápidos -->
+        <div class="grid grid-cols-6 gap-1.5">
+          @for (c of coresRapidas; track c) {
+            <button type="button"
+                    (click)="escolherCorRapida(c)"
+                    [title]="c"
+                    class="h-6 w-full rounded-lg border transition-transform hover:scale-110"
+                    [class]="corSegura().toLowerCase() === c ? 'border-gray-900 ring-2 ring-emerald-400 dark:border-white' : 'border-black/10'"
+                    [style.background-color]="c"></button>
+          }
+        </div>
+      </div>
+    }`,
+})
+export class ColorPickerOpten {
+  private hostEl = inject(ElementRef<HTMLElement>);
+
+  valor = input<string>('#10b981');
+  inputId = input('');
+  valorChange = output<string>();
+
+  coresRapidas = CORES_RAPIDAS;
+  aberto = signal(false);
+  hue = signal(160);
+  sat = signal(0.91);
+  val = signal(0.73);
+  textoHex = signal('#10b981');
+
+  corSegura = computed(() => (/^#[0-9a-fA-F]{6}$/.test(this.valor()) ? this.valor() : '#10b981'));
+  hueGraus = computed(() => Math.round(this.hue()));
+  corMatizPura = computed(() => hsvParaHex(this.hue(), 1, 1));
+  contraste = computed(() => contrasteComBranco(this.corSegura()));
+
+  constructor() {
+    effect(() => {
+      const hex = this.corSegura();
+      this.textoHex.set(hex.toUpperCase());
+      const hsv = hexParaHsv(hex);
+      if (hsv.s > 0.01 && hsv.v > 0.01) this.hue.set(hsv.h);
+      this.sat.set(hsv.s);
+      this.val.set(hsv.v);
+    });
+  }
+
+  abrir() { this.aberto.set(true); }
+  alternar() { this.aberto.update((a) => !a); }
+
+  aoClicarFora(ev: MouseEvent) {
+    if (this.aberto() && !this.hostEl.nativeElement.contains(ev.target as Node)) {
+      this.aberto.set(false);
+    }
+  }
+
+  private emitirAtual() {
+    const hex = hsvParaHex(this.hue(), this.sat(), this.val());
+    this.textoHex.set(hex.toUpperCase());
+    this.valorChange.emit(hex);
+  }
+
+  iniciarArrastoSv(ev: PointerEvent, el: HTMLElement) {
+    ev.preventDefault();
+    const atualizar = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+      this.sat.set(s);
+      this.val.set(v);
+      this.emitirAtual();
+    };
+    atualizar(ev);
+    const mover = (e: PointerEvent) => atualizar(e);
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+    };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+  }
+
+  iniciarArrastoHue(ev: PointerEvent, el: HTMLElement) {
+    ev.preventDefault();
+    const atualizar = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const h = Math.max(0, Math.min(359, ((e.clientX - r.left) / r.width) * 360));
+      this.hue.set(h);
+      this.emitirAtual();
+    };
+    atualizar(ev);
+    const mover = (e: PointerEvent) => atualizar(e);
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+    };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+  }
+
+  escolherCorRapida(hex: string) {
+    const hsv = hexParaHsv(hex);
+    this.hue.set(hsv.h);
+    this.sat.set(hsv.s);
+    this.val.set(hsv.v);
+    this.textoHex.set(hex.toUpperCase());
+    this.valorChange.emit(hex);
+  }
+
+  aoDigitarHex(ev: Event) {
+    const raw = (ev.target as HTMLInputElement).value.trim();
+    const norm = raw.startsWith('#') ? raw : `#${raw}`;
+    this.textoHex.set(norm.toUpperCase());
+    if (/^#[0-9a-fA-F]{6}$/.test(norm)) {
+      const hsv = hexParaHsv(norm);
+      if (hsv.s > 0.01 && hsv.v > 0.01) this.hue.set(hsv.h);
+      this.sat.set(hsv.s);
+      this.val.set(hsv.v);
+      this.valorChange.emit(norm.toLowerCase());
+    }
+  }
+
+  aoSairHex() {
+    if (!/^#[0-9a-fA-F]{6}$/.test(this.textoHex())) {
+      this.textoHex.set(this.corSegura().toUpperCase());
+    }
+  }
+}
