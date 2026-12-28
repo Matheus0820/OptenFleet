@@ -24,6 +24,7 @@ import { gerarCsvParadas, gerarGpxRota, gerarTrechosGoogleMaps, montarTextoWhats
 import { hashDriverToken } from '../src/services/driver.service.js';
 import TarifasRegionaisService from '../src/services/tarifas-regionais.service.js';
 import { interpretarResultado, precoCombustivelParaVeiculo } from '../src/services/planejamento.js';
+import { escolherMelhorAlternativa, filtrarImprevistosNoTrajeto } from '../src/services/imprevisto-via.service.js';
 
 test('maps: extrai coordenadas de formatos comuns do Google Maps', () => {
     const esperado = { latitude: -5.8434, longitude: -35.1994 };
@@ -307,4 +308,34 @@ test('Fase 5 tarifas regionais (ANP + ANEEL) e custo diferenciado Diesel vs Gaso
     assert.equal(dFlex.custoCombustivelReais, 65.0);
     assert.equal(dEv.custoCombustivelReais, 0);
     assert.equal(dEv.custoEnergiaReais, 17.0);
+});
+
+test('Fase 5 imprevistos viários e recálculo inteligente: só sugere desvio quando reduz tempo ou evita bloqueio crítico', () => {
+    const viaAtual = [[-5.8400, -35.2000], [-5.8450, -35.2000], [-5.8500, -35.2000]];
+    const viaDesvio = [[-5.8400, -35.2000], [-5.8450, -35.2080], [-5.8500, -35.2000]];
+    const obraNoCaminho = { id: 'imp1', tipo: 'OBRA', severidade: 'ALTA', latitude: -5.8450, longitude: -35.2002, raioMetros: 180, atrasoEstimadoMin: 14 };
+    const acidenteLonge = { id: 'imp2', tipo: 'ACIDENTE', severidade: 'ALTA', latitude: -5.8800, longitude: -35.2500, raioMetros: 180, atrasoEstimadoMin: 18 };
+
+    const hits = filtrarImprevistosNoTrajeto(viaAtual, [obraNoCaminho, acidenteLonge]);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].id, 'imp1');
+
+    // Caso 1: desvio economiza tempo real (atual 10 + 14 = 24 min vs desvio 15 min -> economiza 9 min)
+    const comVantagem = escolherMelhorAlternativa({
+        duracaoBaseAtualMin: 10,
+        imprevistosNoCaminho: hits,
+        todosImprevistos: [obraNoCaminho],
+        alternativas: [{ fonte: 'osrm', coordenadas: viaDesvio, distanciaRealKm: 4.2, duracaoRealMin: 15 }],
+    });
+    assert.ok(comVantagem.sugestao?.maisVantajosa);
+    assert.equal(comVantagem.sugestao.economiaMin, 9);
+
+    // Caso 2: alternativa mais lenta (25 min vs 24 min) NÃO é sugerida
+    const semVantagem = escolherMelhorAlternativa({
+        duracaoBaseAtualMin: 10,
+        imprevistosNoCaminho: hits,
+        todosImprevistos: [obraNoCaminho],
+        alternativas: [{ fonte: 'osrm', coordenadas: viaDesvio, distanciaRealKm: 9.0, duracaoRealMin: 25 }],
+    });
+    assert.equal(semVantagem.sugestao, null);
 });

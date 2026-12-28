@@ -5,8 +5,16 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import * as L from 'leaflet';
 import { mensagemErro } from '../core/api';
-import { DriverParada, DriverRoteiroResposta } from '../core/models';
+import { AnaliseImprevistosResposta, DriverParada, DriverRoteiroResposta, ImprevistoVia, SugestaoDesvio, TipoImprevisto } from '../core/models';
 import { Modal } from '../shared/ui';
+
+const OPCOES_IMPREVISTO: { tipo: TipoImprevisto; rotulo: string; atraso: string }[] = [
+  { tipo: 'OBRA', rotulo: 'Obra / Interdição', atraso: '+12 min' },
+  { tipo: 'TRANSITO', rotulo: 'Trânsito Intenso', atraso: '+10 min' },
+  { tipo: 'ACIDENTE', rotulo: 'Acidente na Via', atraso: '+18 min' },
+  { tipo: 'ALAGAMENTO', rotulo: 'Alagamento', atraso: '+15 min' },
+  { tipo: 'ALTURA_BLOQUEIO', rotulo: 'Via Bloqueada / Altura', atraso: '+25 min' },
+];
 
 type EstiloMapaCampo = 'esmeralda' | 'midnight' | 'ruas';
 
@@ -242,10 +250,62 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
               {{ r.progresso.total }}
             </span>
           </button>
+
+          <!-- Reportar Imprevisto na Via (estilo Waze) -->
+          <button type="button" (click)="abrirModalImprevisto()" title="Reportar imprevisto na via e verificar desvio mais rápido"
+                  class="relative flex h-11 w-11 flex-col items-center justify-center rounded-2xl border border-amber-400/70 bg-amber-500 text-white shadow-lg transition hover:bg-amber-600 active:scale-95">
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4m0 4h.01"/></svg>
+            <span class="mt-0.5 text-[8px] font-black uppercase leading-none">Alerta</span>
+            @if (imprevistosNoCaminho().length > 0) {
+              <span class="absolute -top-1.5 -left-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-black text-white shadow">
+                {{ imprevistosNoCaminho().length }}
+              </span>
+            }
+          </button>
         </aside>
 
-        <!-- BOTTOM SHEET FLUTUANTE (OPÇÃO A) -->
-        <section class="pointer-events-none absolute right-2.5 bottom-3 left-2.5 z-[460] mx-auto max-w-lg">
+        <!-- BOTTOM SHEET FLUTUANTE (OPÇÃO A) + BANNER DE RECÁLCULO ESTILO WAZE -->
+        <section class="pointer-events-none absolute right-2.5 bottom-3 left-2.5 z-[460] mx-auto max-w-lg space-y-2">
+          <!-- Banner flutuante de desvio mais rápido (só aparece quando economiza tempo!) -->
+          @if (sugestaoDesvioVisivel(); as sug) {
+            <div class="pointer-events-auto rounded-2xl border border-amber-400/70 bg-slate-950/94 p-3.5 text-white shadow-2xl backdrop-blur-xl">
+              <div class="flex items-start gap-2.5">
+                <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
+                  <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4m0 4h.01"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center justify-between gap-1">
+                    <span class="text-xs font-black text-amber-300">Imprevisto no trajeto · Rota mais rápida</span>
+                    <span class="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-white">
+                      -{{ sug.economiaMin }} min
+                    </span>
+                  </div>
+                  <p class="mt-0.5 text-[11px] text-slate-200">{{ sug.motivo }} ({{ sug.distanciaKm | number: '1.0-1' }} km · {{ sug.duracaoMin }} min)</p>
+                  <div class="mt-2.5 flex items-center gap-2">
+                    <button type="button" (click)="aceitarDesvio(sug)"
+                            class="flex-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-white shadow transition hover:bg-emerald-400 active:scale-95">
+                      Aceitar desvio (-{{ sug.economiaMin }} min)
+                    </button>
+                    <button type="button" (click)="dispensarDesvio()"
+                            class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700">
+                      Manter atual
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          } @else if (desvioAceitoAtivo()) {
+            <div class="pointer-events-auto flex items-center justify-between gap-2 rounded-2xl border border-emerald-400/50 bg-emerald-950/90 px-3.5 py-2 text-[11px] font-bold text-emerald-200 shadow-lg backdrop-blur-md">
+              <span class="flex items-center gap-1.5">
+                <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+                Seguindo rota alternativa (-{{ desvioAceitoAtivo()!.economiaMin }} min)
+              </span>
+              <button type="button" (click)="voltarRotaOriginal()" class="text-[10px] font-black text-white underline">
+                Voltar à original
+              </button>
+            </div>
+          }
+
           <div class="pointer-events-auto rounded-[28px] border shadow-2xl backdrop-blur-xl transition-all duration-200"
                [class]="ehMidnight()
                  ? 'border-emerald-900/70 bg-slate-950/92 text-white'
@@ -501,11 +561,16 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
               </div>
 
               @if (r.dia.trechosGoogleMaps.length) {
-                <div class="border-t px-5 py-3" [class]="ehMidnight() ? 'border-slate-800' : 'border-gray-100'">
+                <div class="flex flex-wrap gap-2 border-t px-5 py-3" [class]="ehMidnight() ? 'border-slate-800' : 'border-gray-100'">
+                  <button type="button" [disabled]="recalculando()" (click)="verificarRotaMaisRapida()"
+                          class="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 py-2.5 text-xs font-extrabold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8m0-5v5h-5"/></svg>
+                    {{ recalculando() ? 'Analisando vias…' : 'Verificar rota mais rápida' }}
+                  </button>
                   <a [href]="r.dia.trechosGoogleMaps[0].url" target="_blank" rel="noopener noreferrer"
-                     class="flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 py-2.5 text-xs font-extrabold text-blue-700 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
+                     class="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 py-2.5 text-xs font-extrabold text-blue-700 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                    Abrir rota completa no Google Maps
+                    Google Maps
                   </a>
                 </div>
               }
@@ -513,6 +578,57 @@ function calcularSetasVia(coords: [number, number][]): { pos: [number, number]; 
           </div>
         }
       </div>
+    }
+
+    <!-- MODAL REPORTAR IMPREVISTO NA VIA (ESTILO WAZE) -->
+    @if (modalImprevistoAberto()) {
+      <app-modal titulo="Reportar Imprevisto na Via"
+                 subtitulo="O sinal aparecerá para a equipe e o sistema verificará automaticamente se há um desvio mais rápido."
+                 (fechar)="modalImprevistoAberto.set(false)">
+        <form class="space-y-4" (ngSubmit)="enviarImprevisto()">
+          <div>
+            <label class="label">Tipo de imprevisto</label>
+            <div class="grid grid-cols-2 gap-2">
+              @for (op of opcoesImprevisto; track op.tipo) {
+                <button type="button" (click)="tipoImprevistoSelecionado = op.tipo"
+                        class="flex flex-col items-start rounded-2xl border p-3 text-left transition"
+                        [class]="tipoImprevistoSelecionado === op.tipo
+                          ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-400/40 dark:bg-amber-950/50 dark:text-amber-100'
+                          : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'">
+                  <span class="text-xs font-black">{{ op.rotulo }}</span>
+                  <span class="mt-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">Atraso est.: {{ op.atraso }}</span>
+                </button>
+              }
+            </div>
+          </div>
+
+          <div>
+            <label class="label">Onde está o imprevisto?</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" (click)="localImprevisto = 'trajeto'"
+                      class="rounded-xl border px-3 py-2 text-xs font-bold transition"
+                      [class]="localImprevisto === 'trajeto' ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'border-gray-200 text-gray-500 dark:border-gray-700'">
+                À frente na via da rota
+              </button>
+              <button type="button" [disabled]="!gpsPos()" (click)="localImprevisto = 'gps'"
+                      class="rounded-xl border px-3 py-2 text-xs font-bold transition disabled:opacity-40"
+                      [class]="localImprevisto === 'gps' ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'border-gray-200 text-gray-500 dark:border-gray-700'">
+                Minha posição GPS
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="label" for="descImp">Detalhe curto (opcional)</label>
+            <input id="descImp" class="input" name="descImp" [(ngModel)]="descricaoImprevisto"
+                   placeholder="Ex.: Faixa esquerda interditada / semáforo quebrado" maxlength="160" />
+          </div>
+
+          <button type="submit" class="btn-primary w-full justify-center bg-amber-500! hover:bg-amber-600!" [disabled]="enviandoImprevisto()">
+            {{ enviandoImprevisto() ? 'Registrando e calculando desvio…' : 'Reportar e Verificar Rota Mais Rápida' }}
+          </button>
+        </form>
+      </app-modal>
     }
 
     <!-- MODAL CHECK-OUT / OCORRÊNCIA -->
@@ -568,20 +684,43 @@ export class CampoPage implements OnInit, OnDestroy {
   gpsStatus = signal<'iniciando' | 'ativo' | 'negado' | 'indisponivel'>('iniciando');
   seguindoGps = signal(false);
 
+  opcoesImprevisto = OPCOES_IMPREVISTO;
+
   modalCheckout = signal<{ parada: DriverParada; status: 'CONCLUIDA' | 'NAO_ATENDIDA' } | null>(null);
+  modalImprevistoAberto = signal(false);
+  enviandoImprevisto = signal(false);
+  recalculando = signal(false);
+  imprevistosAtivos = signal<ImprevistoVia[]>([]);
+  imprevistosNoCaminho = signal<ImprevistoVia[]>([]);
+  sugestaoDesvio = signal<SugestaoDesvio | null>(null);
+  desvioDispensado = signal(false);
+  desvioAceitoAtivo = signal<SugestaoDesvio | null>(null);
+
+  tipoImprevistoSelecionado: TipoImprevisto = 'OBRA';
+  localImprevisto: 'trajeto' | 'gps' = 'trajeto';
+  descricaoImprevisto = '';
+
   obsCampo = '';
   motivoOcorrencia = 'Cliente ausente no local';
 
   private map: L.Map | null = null;
   private camadaRota = L.layerGroup();
+  private camadaImprevistos = L.layerGroup();
   private camadaGps = L.layerGroup();
   private geomCache: GeometriaCampo | null = null;
   private ultimosBounds: [number, number][] = [];
   private watchId: number | null = null;
+  private timerImprevistos: ReturnType<typeof setInterval> | null = null;
   private ultimaPosGps: [number, number] | null = null;
   private timerToastTema: ReturnType<typeof setTimeout> | null = null;
 
   ehMidnight = computed(() => this.estiloMapa() === 'midnight');
+
+  sugestaoDesvioVisivel = computed(() => {
+    const sug = this.sugestaoDesvio();
+    if (!sug?.maisVantajosa || this.desvioDispensado() || this.desvioAceitoAtivo()) return null;
+    return sug;
+  });
 
   paradaAtual = computed(() => {
     const d = this.dados();
@@ -618,6 +757,7 @@ export class CampoPage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.pararGps();
+    if (this.timerImprevistos) clearInterval(this.timerImprevistos);
     if (this.timerToastTema) clearTimeout(this.timerToastTema);
     this.map?.remove();
     this.map = null;
@@ -697,6 +837,9 @@ export class CampoPage implements OnInit, OnDestroy {
         setTimeout(() => {
           this.montarMapa();
           this.iniciarGps();
+          this.carregarImprevistos();
+          if (this.timerImprevistos) clearInterval(this.timerImprevistos);
+          this.timerImprevistos = setInterval(() => this.carregarImprevistos(), 60_000);
         }, 60);
       },
       error: (e) => {
@@ -844,6 +987,7 @@ export class CampoPage implements OnInit, OnDestroy {
         maxZoom: 19,
       }).addTo(this.map);
       this.camadaRota.addTo(this.map);
+      this.camadaImprevistos.addTo(this.map);
       this.camadaGps.addTo(this.map);
       this.map.on('dragstart', () => this.seguindoGps.set(false));
     }
@@ -875,23 +1019,21 @@ export class CampoPage implements OnInit, OnDestroy {
     const dep = d.rota.deposito;
     const corMarca = d.empresa.corPrimaria || '#10b981';
 
-    // Polilinha real das ruas + setas direcionais
-    if (this.geomCache && this.geomCache.coordenadas?.length >= 2) {
-      const viariaReal = this.geomCache.fonte === 'osrm' || this.geomCache.fonte === 'here';
-      const corCasing = this.ehMidnight() ? '#042f2e' : '#ffffff';
-      const corLinha = this.ehMidnight() && corMarca.toLowerCase() === '#10b981' ? '#34d399' : corMarca;
+    // Polilinha real das ruas + preview/ativação de desvio mais rápido + setas direcionais
+    const desvioAceito = this.desvioAceitoAtivo();
+    const desvioPreview = this.sugestaoDesvioVisivel();
+    const coordsBase = this.geomCache?.coordenadas ?? [];
+    const viariaRealBase = this.geomCache?.fonte === 'osrm' || this.geomCache?.fonte === 'here';
+    const corCasing = this.ehMidnight() ? '#042f2e' : '#ffffff';
+    const corLinha = this.ehMidnight() && corMarca.toLowerCase() === '#10b981' ? '#34d399' : corMarca;
 
+    const desenharViaPrincipal = (coords: [number, number][], cor: string, viariaReal: boolean) => {
+      if (coords.length < 2) return;
       if (viariaReal) {
-        L.polyline(this.geomCache.coordenadas, {
-          color: corCasing,
-          weight: 9.5,
-          opacity: 0.92,
-          lineJoin: 'round',
-          lineCap: 'round',
-        }).addTo(this.camadaRota);
+        L.polyline(coords, { color: corCasing, weight: 9.5, opacity: 0.92, lineJoin: 'round', lineCap: 'round' }).addTo(this.camadaRota);
       }
-      L.polyline(this.geomCache.coordenadas, {
-        color: corLinha,
+      L.polyline(coords, {
+        color: cor,
         weight: viariaReal ? 5.5 : 3.5,
         opacity: 0.96,
         dashArray: viariaReal ? undefined : '8, 8',
@@ -900,18 +1042,33 @@ export class CampoPage implements OnInit, OnDestroy {
       }).addTo(this.camadaRota);
 
       if (viariaReal) {
-        for (const seta of calcularSetasVia(this.geomCache.coordenadas)) {
+        for (const seta of calcularSetasVia(coords)) {
           const icSeta = L.divIcon({
             className: '',
             iconSize: [18, 18],
             iconAnchor: [9, 9],
-            html: `<div style="width:18px;height:18px;border-radius:9999px;background:${corLinha};border:2px solid #fff;box-shadow:0 2px 5px rgba(15,23,42,.3);display:flex;align-items:center;justify-content:center;transform:rotate(${seta.angulo.toFixed(1)}deg)">
+            html: `<div style="width:18px;height:18px;border-radius:9999px;background:${cor};border:2px solid #fff;box-shadow:0 2px 5px rgba(15,23,42,.3);display:flex;align-items:center;justify-content:center;transform:rotate(${seta.angulo.toFixed(1)}deg)">
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 8 18 15"/></svg>
             </div>`,
           });
           L.marker(seta.pos, { icon: icSeta, interactive: false, zIndexOffset: 100 }).addTo(this.camadaRota);
         }
       }
+    };
+
+    if (desvioAceito?.coordenadas?.length) {
+      if (coordsBase.length >= 2) {
+        L.polyline(coordsBase, { color: '#94a3b8', weight: 3.5, opacity: 0.45, dashArray: '6, 8' }).addTo(this.camadaRota);
+      }
+      desenharViaPrincipal(desvioAceito.coordenadas, '#10b981', true);
+    } else if (desvioPreview?.coordenadas?.length) {
+      // Modo comparação estilo Waze: rota afetada em âmbar tracejado + rota alternativa mais rápida em verde neon!
+      if (coordsBase.length >= 2) {
+        L.polyline(coordsBase, { color: '#f59e0b', weight: 4.5, opacity: 0.8, dashArray: '7, 7' }).addTo(this.camadaRota);
+      }
+      desenharViaPrincipal(desvioPreview.coordenadas, '#10b981', true);
+    } else if (coordsBase.length >= 2) {
+      desenharViaPrincipal(coordsBase, corLinha, viariaRealBase);
     }
 
     // Pino Base
@@ -984,6 +1141,135 @@ export class CampoPage implements OnInit, OnDestroy {
     setTimeout(() => {
       if (this.sucesso() === msg) this.sucesso.set('');
     }, 3500);
+  }
+
+  private aplicarAnaliseImprevistos(res: AnaliseImprevistosResposta) {
+    this.imprevistosAtivos.set(res.imprevistosAtivos ?? []);
+    this.imprevistosNoCaminho.set(res.imprevistosNoCaminho ?? []);
+    if (res.sugestao?.maisVantajosa) {
+      this.sugestaoDesvio.set(res.sugestao);
+      this.desvioDispensado.set(false);
+    } else {
+      this.sugestaoDesvio.set(null);
+    }
+    this.desenharImprevistosNoMapa();
+    this.redesenharCamadaRota();
+  }
+
+  carregarImprevistos() {
+    this.http.get<AnaliseImprevistosResposta>(`/api/v1/driver/${this.token}/imprevistos`).subscribe({
+      next: (res) => this.aplicarAnaliseImprevistos(res),
+      error: () => {},
+    });
+  }
+
+  private desenharImprevistosNoMapa() {
+    this.camadaImprevistos.clearLayers();
+    if (!this.map) return;
+
+    for (const imp of this.imprevistosAtivos()) {
+      const critico = imp.severidade === 'CRITICA' || imp.tipo === 'ACIDENTE';
+      const cor = critico ? '#dc2626' : '#f59e0b';
+      const icone = L.divIcon({
+        className: '',
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+        popupAnchor: [0, -16],
+        html: `<div style="position:relative;width:32px;height:32px;display:flex;align-items:center;justify-content:center">
+          <div class="opten-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;background:${cor}"></div>
+          <div style="position:relative;width:28px;height:28px;border-radius:10px;transform:rotate(45deg);background:${cor};border:2.5px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(-45deg)"><path d="M12 8v5m0 3.5h.01"/></svg>
+          </div>
+        </div>`,
+      });
+
+      L.marker([imp.latitude, imp.longitude], { icon: icone, zIndexOffset: 750 })
+        .bindPopup(
+          `<div style="font-family:Inter,system-ui,sans-serif;min-width:190px;border-left:3px solid ${cor};padding-left:8px">
+            <div style="font-size:10px;font-weight:900;color:${cor};text-transform:uppercase">${escaparHtml(imp.rotulo)} · +${imp.atrasoEstimadoMin} min</div>
+            ${imp.descricao ? `<div style="font-size:12px;font-weight:700;color:#0f172a;margin:3px 0">${escaparHtml(imp.descricao)}</div>` : ''}
+            <div style="font-size:10px;color:#64748b">Reportado por: ${escaparHtml(imp.reportadoPorNome)}</div>
+          </div>`,
+        )
+        .addTo(this.camadaImprevistos);
+    }
+  }
+
+  abrirModalImprevisto() {
+    this.tipoImprevistoSelecionado = 'OBRA';
+    this.localImprevisto = 'trajeto';
+    this.descricaoImprevisto = '';
+    this.modalImprevistoAberto.set(true);
+  }
+
+  enviarImprevisto() {
+    this.enviandoImprevisto.set(true);
+    this.erro.set('');
+    const gp = this.gpsPos();
+    const payload: Record<string, unknown> = {
+      tipo: this.tipoImprevistoSelecionado,
+      descricao: this.descricaoImprevisto.trim(),
+    };
+    if (this.localImprevisto === 'gps' && gp) {
+      payload['latitude'] = gp.lat;
+      payload['longitude'] = gp.lng;
+    }
+
+    this.http.post<AnaliseImprevistosResposta>(`/api/v1/driver/${this.token}/imprevistos`, payload).subscribe({
+      next: (res) => {
+        this.enviandoImprevisto.set(false);
+        this.modalImprevistoAberto.set(false);
+        this.desvioAceitoAtivo.set(null);
+        this.aplicarAnaliseImprevistos(res);
+        if (res.sugestao?.maisVantajosa) {
+          this.notificarSucesso(`Imprevisto marcado! Rota alternativa -${res.sugestao.economiaMin} min disponível.`);
+        } else {
+          this.notificarSucesso('Imprevisto sinalizado no mapa. Rota atual segue sendo a mais rápida.');
+        }
+      },
+      error: (e) => {
+        this.enviandoImprevisto.set(false);
+        this.erro.set(mensagemErro(e));
+      },
+    });
+  }
+
+  verificarRotaMaisRapida() {
+    this.recalculando.set(true);
+    this.erro.set('');
+    const gp = this.gpsPos();
+    this.http.post<AnaliseImprevistosResposta>(`/api/v1/driver/${this.token}/recalcular`, gp ? { gpsLat: gp.lat, gpsLng: gp.lng } : {}).subscribe({
+      next: (res) => {
+        this.recalculando.set(false);
+        this.filaAberta.set(false);
+        this.aplicarAnaliseImprevistos(res);
+        if (!res.sugestao?.maisVantajosa) {
+          this.notificarSucesso('Sua rota atual já é a mais rápida no momento.');
+        }
+      },
+      error: (e) => {
+        this.recalculando.set(false);
+        this.erro.set(mensagemErro(e));
+      },
+    });
+  }
+
+  aceitarDesvio(sug: SugestaoDesvio) {
+    this.desvioAceitoAtivo.set(sug);
+    this.desvioDispensado.set(false);
+    this.notificarSucesso(`Desvio ativado (-${sug.economiaMin} min)!`);
+    this.redesenharCamadaRota();
+  }
+
+  dispensarDesvio() {
+    this.desvioDispensado.set(true);
+    this.redesenharCamadaRota();
+  }
+
+  voltarRotaOriginal() {
+    this.desvioAceitoAtivo.set(null);
+    this.desvioDispensado.set(true);
+    this.redesenharCamadaRota();
   }
 
   iniciarRota() {

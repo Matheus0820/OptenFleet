@@ -283,6 +283,47 @@ export interface Cliente {
 
 export type StatusParadaCampo = 'PENDENTE' | 'EM_ATENDIMENTO' | 'CONCLUIDA' | 'NAO_ATENDIDA';
 export type StatusDiaCampo = 'PLANEJADA' | 'EM_ANDAMENTO' | 'CONCLUIDA';
+export type TipoImprevisto = 'OBRA' | 'TRANSITO' | 'ACIDENTE' | 'ALAGAMENTO' | 'ALTURA_BLOQUEIO';
+
+export interface ImprevistoVia {
+  id: string;
+  tipo: TipoImprevisto;
+  rotulo: string;
+  severidade: 'MEDIA' | 'ALTA' | 'CRITICA';
+  latitude: number;
+  longitude: number;
+  raioMetros: number;
+  atrasoEstimadoMin: number;
+  descricao: string;
+  reportadoPorNome: string;
+  origem: 'CAMPO' | 'GESTOR' | 'HERE';
+  distanciaViaM?: number;
+  criadoEm: string;
+  expiraEm: string | null;
+}
+
+export interface SugestaoDesvio {
+  maisVantajosa: boolean;
+  economiaMin: number;
+  tempoEfetivoMin: number;
+  duracaoMin: number;
+  distanciaKm: number;
+  fonte: string;
+  coordenadas: [number, number][];
+  imprevistosRestantes: number;
+  motivo: string;
+}
+
+export interface AnaliseImprevistosResposta {
+  fonteAtual: string;
+  distanciaAtualKm: number | null;
+  duracaoBaseAtualMin: number;
+  atrasoAtualMin: number;
+  tempoEfetivoAtualMin: number;
+  imprevistosAtivos: ImprevistoVia[];
+  imprevistosNoCaminho: ImprevistoVia[];
+  sugestao: SugestaoDesvio | null;
+}
 
 export interface Parada {
   cliente: string;

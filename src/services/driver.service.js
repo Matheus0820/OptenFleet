@@ -165,6 +165,10 @@ class DriverService {
         return montarRespostaDriver({ empresa, rota, dia, diaIdx: registro.diaIdx, expiraEm: registro.expiraEm });
     }
 
+    static async validarContexto(tokenBruto) {
+        return this._validarToken(tokenBruto);
+    }
+
     static async iniciarDia(tokenBruto) {
         const { registro, rota, dia, empresa } = await this._validarToken(tokenBruto);
         if (dia.statusExecucao === 'PLANEJADA') {

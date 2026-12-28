@@ -3,7 +3,7 @@ import { AfterViewInit, Component, ElementRef, OnChanges, OnDestroy, SimpleChang
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { Auth } from '../core/auth';
-import { DiaRota, Rota } from '../core/models';
+import { AnaliseImprevistosResposta, DiaRota, ImprevistoVia, Rota } from '../core/models';
 
 type EstiloMapa = 'esmeralda' | 'midnight' | 'ruas';
 
@@ -94,6 +94,12 @@ function calcularSetasAoLongoDaVia(coords: [number, number][]): { pos: [number, 
               <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
                 <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
                 Modo offline (linha direta)
+              </span>
+            }
+            @if (imprevistosVisiveis().length > 0) {
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-black text-white shadow-xs">
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4m0 4h.01"/></svg>
+                {{ imprevistosVisiveis().length }} imprevisto(s) na via
               </span>
             }
           </div>
@@ -234,6 +240,7 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
   placaFiltro = signal('');
   carregandoGeom = signal(false);
   fonteAtiva = signal<'here' | 'osrm' | 'direta' | null>(null);
+  imprevistosVisiveis = signal<ImprevistoVia[]>([]);
   estiloMapa = signal<EstiloMapa>(
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'midnight' : 'esmeralda',
   );
@@ -452,6 +459,10 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
       this.desenharPolilinha(r.id, diaIdx, d, cor);
     }
 
+    if (selecionados.length) {
+      this.carregarImprevistosGestor(r.id, selecionados[0].diaIdx);
+    }
+
     this.ultimosBounds = bounds;
     if (bounds.length >= 2) {
       this.map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
@@ -545,5 +556,37 @@ export class MapaRota implements AfterViewInit, OnChanges, OnDestroy {
         }).addTo(this.camada);
       }
     }
+  }
+
+  private carregarImprevistosGestor(rotaId: string, diaIdx: number) {
+    this.http.get<AnaliseImprevistosResposta>(`/api/rotas/${rotaId}/dias/${diaIdx}/imprevistos`).subscribe({
+      next: (res) => {
+        const lista = res.imprevistosAtivos ?? [];
+        this.imprevistosVisiveis.set(lista);
+        for (const imp of lista) {
+          const critico = imp.severidade === 'CRITICA' || imp.tipo === 'ACIDENTE';
+          const cor = critico ? '#dc2626' : '#f59e0b';
+          const ic = L.divIcon({
+            className: '',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+            popupAnchor: [0, -14],
+            html: `<div style="width:26px;height:26px;border-radius:8px;transform:rotate(45deg);background:${cor};border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8" style="transform:rotate(-45deg)"><path d="M12 8v5m0 3.5h.01"/></svg>
+            </div>`,
+          });
+          L.marker([imp.latitude, imp.longitude], { icon: ic, zIndexOffset: 700 })
+            .bindPopup(
+              `<div style="font-family:Inter,system-ui,sans-serif;min-width:190px;border-left:3px solid ${cor};padding-left:8px">
+                <div style="font-size:10px;font-weight:900;color:${cor};text-transform:uppercase">${escaparHtml(imp.rotulo)} · +${imp.atrasoEstimadoMin} min</div>
+                ${imp.descricao ? `<div style="font-size:12px;font-weight:700;color:#0f172a;margin:3px 0">${escaparHtml(imp.descricao)}</div>` : ''}
+                <div style="font-size:10px;color:#64748b">Reportado por: ${escaparHtml(imp.reportadoPorNome)}</div>
+              </div>`,
+            )
+            .addTo(this.camada);
+        }
+      },
+      error: () => {},
+    });
   }
 }

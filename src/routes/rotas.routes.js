@@ -15,6 +15,8 @@ router.post('/', requirePermission('rotas:gerar'), validatorRotas, verificarErro
 router.get('/:id/status', requirePermission('rotas:ver'), RotaController.status);
 router.get('/:id/eventos', requirePermission('rotas:ver'), RotaController.eventos);
 router.get('/:id/dias/:diaIdx/geometria', requirePermission('rotas:ver'), RotaController.geometriaDia);
+router.get('/:id/dias/:diaIdx/imprevistos', requirePermission('rotas:ver'), RotaController.imprevistosDia);
+router.delete('/imprevistos/:imprevistoId', requirePermission('rotas:gerar'), RotaController.resolverImprevisto);
 router.get('/:id/dias/:diaIdx/exportar', requirePermission('rotas:ver'), RotaController.exportarDia);
 router.get('/:id/dias/:diaIdx/sugestoes-equipe', requirePermission('rotas:gerar'), RotaController.sugestoesEquipe);
 router.patch('/:id/dias/:diaIdx/equipe', requirePermission('rotas:gerar'), RotaController.realocarEquipe);

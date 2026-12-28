@@ -2,6 +2,7 @@ import RotaService from '../services/rotas.service.js';
 import RotaQueueService from '../services/rota-queue.service.js';
 import DriverService from '../services/driver.service.js';
 import RoutingProviderService from '../services/routing-provider.service.js';
+import ImprevistoViaService from '../services/imprevisto-via.service.js';
 import {
     gerarCsvParadas,
     gerarGpxRota,
@@ -107,6 +108,32 @@ class RotaController {
                 ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
             ];
             res.status(200).json(await RoutingProviderService.obterGeometriaTrecho(pontos, { alturaMetros: dia.alturaMetros }));
+        } catch (e) { next(e); }
+    }
+    static async imprevistosDia(req, res, next) {
+        try {
+            const rota = await RotaService.findById(req.params.id, req.empresaId);
+            const diaIdx = Number(req.params.diaIdx);
+            const dia = rota.dias?.[diaIdx];
+            if (!Number.isInteger(diaIdx) || !dia) throw naoEncontrado('Dia/veículo da rota');
+            const dep = rota.deposito;
+            const pontos = [
+                ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+                ...(dia.paradas ?? []).map((p) => ({ lat: p.latitude, lng: p.longitude })),
+                ...(dep ? [{ lat: dep.latitude, lng: dep.longitude }] : []),
+            ];
+            res.status(200).json(await ImprevistoViaService.analisarTrechoComRecalculo({
+                empresaId: req.empresaId,
+                pontos,
+                alturaMetros: dia.alturaMetros,
+                duracaoPrevistaMin: dia.tempoMin,
+            }));
+        } catch (e) { next(e); }
+    }
+    static async resolverImprevisto(req, res, next) {
+        try {
+            const resolvido = await ImprevistoViaService.resolver(req.params.imprevistoId, req.empresaId);
+            res.status(200).json(resolvido);
         } catch (e) { next(e); }
     }
     static async exportarDia(req, res, next) {
