@@ -904,6 +904,9 @@ export class CampoPage implements OnInit, OnDestroy {
   private geomCache: GeometriaCampo | null = null;
   private ultimosBounds: [number, number][] = [];
   private watchId: number | null = null;
+  private modoDemo = false;
+  private timerDemo: ReturnType<typeof setInterval> | null = null;
+  private demoIndice = 0;
   private timerImprevistos: ReturnType<typeof setInterval> | null = null;
   private ultimaPosGps: { lat: number; lng: number; ts: number } | null = null;
   private timerToastTema: ReturnType<typeof setTimeout> | null = null;
@@ -954,6 +957,7 @@ export class CampoPage implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.token = this.route.snapshot.paramMap.get('token') ?? '';
+    this.modoDemo = this.route.snapshot.queryParamMap.get('demo') === '1';
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.aoMudarVisibilidade);
     }
@@ -962,6 +966,7 @@ export class CampoPage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.pararGps();
+    if (this.timerDemo) clearInterval(this.timerDemo);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.aoMudarVisibilidade);
     }
@@ -1067,13 +1072,18 @@ export class CampoPage implements OnInit, OnDestroy {
     this.erro.set('');
     this.http.get<DriverRoteiroResposta>(`/api/v1/driver/${this.token}`).subscribe({
       next: (r) => {
+        if (this.modoDemo && r.dia.statusExecucao !== 'EM_ANDAMENTO') {
+          r = { ...r, dia: { ...r.dia, statusExecucao: 'EM_ANDAMENTO' } };
+        }
         this.dados.set(r);
         this.offlineAviso.set(false);
         this.carregando.set(false);
         try { localStorage.setItem(this.chaveCache(), JSON.stringify(r)); } catch { /* ignore */ }
         setTimeout(() => {
           this.montarMapa();
-          this.iniciarGps();
+          if (!this.modoDemo) {
+            this.iniciarGps();
+          }
           this.carregarImprevistos();
           if (this.timerImprevistos) clearInterval(this.timerImprevistos);
           this.timerImprevistos = setInterval(() => this.carregarImprevistos(), 60_000);
@@ -1171,7 +1181,7 @@ export class CampoPage implements OnInit, OnDestroy {
   }
 
   private avaliarAutoCheckin(lat: number, lng: number) {
-    if (!this.autoCheckinAtivo() || this.enviando()) return;
+    if (this.modoDemo || !this.autoCheckinAtivo() || this.enviando()) return;
     const d = this.dados();
     const atual = this.paradaAtual();
     if (!d || d.dia.statusExecucao !== 'EM_ANDAMENTO' || !atual || atual.statusExecucao !== 'PENDENTE') return;
@@ -1186,13 +1196,57 @@ export class CampoPage implements OnInit, OnDestroy {
     }
   }
 
-  private centralizarEmTransito(lat: number, lng: number) {
+  private centralizarEmTransito(lat: number, lng: number, zoomFixo?: number) {
     if (!this.map) return;
-    const zoomAlvo = Math.max(this.map.getZoom(), 17);
+    const zoomAlvo = zoomFixo ?? Math.max(this.map.getZoom(), 17);
     // Posiciona o veículo no terço inferior da tela para dar mais visão da estrada à frente (estilo Google Maps/Waze)
     const pt = this.map.project([lat, lng], zoomAlvo);
     const deslocado = this.map.unproject([pt.x, pt.y - 75], zoomAlvo);
     this.map.setView(deslocado, zoomAlvo, { animate: true });
+  }
+
+  private iniciarSimulacaoDemo() {
+    const coords = this.geomCache?.coordenadas ?? [];
+    if (coords.length < 2 || !this.map) return;
+    if (this.timerDemo) clearInterval(this.timerDemo);
+
+    this.demoIndice = Math.max(1, Math.floor(coords.length * 0.14));
+    this.modoTransito.set(true);
+    this.seguindoGps.set(true);
+    this.gpsStatus.set('ativo');
+
+    const aplicarPasso = (animar: boolean) => {
+      if (!this.map) return;
+      const p0 = coords[this.demoIndice];
+      const p1 = coords[Math.min(coords.length - 1, this.demoIndice + 3)];
+      const heading = anguloDirecaoGraus(p0, p1);
+      this.gpsPos.set({
+        lat: p0[0],
+        lng: p0[1],
+        precisaoM: 8,
+        heading,
+        velocidadeKmh: 46,
+      });
+      this.desenharMarcadorGps();
+      if (this.modoTransito()) {
+        const zoomAlvo = 15;
+        const pt = this.map.project([p0[0], p0[1]], zoomAlvo);
+        const deslocado = this.map.unproject([pt.x, pt.y - 68], zoomAlvo);
+        this.map.setView(deslocado, zoomAlvo, { animate: animar });
+      }
+    };
+
+    aplicarPasso(false);
+    setTimeout(() => {
+      this.map?.invalidateSize();
+      aplicarPasso(false);
+    }, 220);
+
+    const passo = Math.max(1, Math.floor(coords.length / 45));
+    this.timerDemo = setInterval(() => {
+      this.demoIndice = (this.demoIndice + passo) % Math.max(2, coords.length - 4);
+      aplicarPasso(true);
+    }, 1500);
   }
 
   alternarModoTransito() {
@@ -1334,14 +1388,21 @@ export class CampoPage implements OnInit, OnDestroy {
         next: (g) => {
           this.geomCache = g;
           this.redesenharCamadaRota();
+          if (this.modoDemo) {
+            this.iniciarSimulacaoDemo();
+          }
         },
         error: () => {},
       });
+    } else if (this.modoDemo) {
+      this.iniciarSimulacaoDemo();
     }
 
     setTimeout(() => {
       this.map?.invalidateSize();
-      this.enquadrarRota();
+      if (!this.modoDemo) {
+        this.enquadrarRota();
+      }
     }, 120);
   }
 
