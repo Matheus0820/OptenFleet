@@ -2,7 +2,7 @@ export type NivelAcesso = 'Colaborador' | 'Gestor';
 export type Escopo = 'EMPRESA' | 'OPTEN_ADMIN';
 export type Horizonte = 'Diário' | 'Semanal' | 'Mensal';
 export type StatusEmpresa = 'TRIAL' | 'ATIVA' | 'SUSPENSA';
-export type PlanoEmpresa = 'Starter' | 'Pro' | 'Enterprise';
+export type PlanoEmpresa = 'Gratuito' | 'Starter' | 'Pro' | 'Enterprise';
 export type StatusChamado = 'ABERTO' | 'EM_ATENDIMENTO' | 'AGUARDANDO_CLIENTE' | 'RESOLVIDO';
 
 export interface ConfiguracaoSessao {
@@ -576,6 +576,7 @@ export interface PlanoCatalogo {
   nome: string;
   tagline: string;
   destaque: boolean;
+  gratuito?: boolean;
   precoMensal: number;
   precoAnualMensal: number;
   precoAnualTotal: number;

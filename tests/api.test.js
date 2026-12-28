@@ -64,6 +64,7 @@ test('RBAC: Colaborador/Técnico não escreve em clientes/frota/rotas nem lê fr
     assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/equipe', { metodo: 'PATCH', auth: colab, corpo: { colaboradorIds: [] } })).status, 403);
     assert.equal((await chamar('/api/rotas/64b000000000000000000001/dias/0/magic-link', { metodo: 'POST', auth: colab })).status, 403);
     assert.equal((await chamar('/api/billing/checkout', { metodo: 'POST', auth: colab, corpo: { plano: 'Pro' } })).status, 403);
+    assert.equal((await chamar('/api/billing/plano-gratuito', { metodo: 'POST', auth: colab })).status, 403);
     assert.equal((await chamar('/api/empresa/lgpd/exportar', { auth: colab })).status, 403);
     assert.equal((await chamar('/api/empresa/lgpd/encerramento', { metodo: 'POST', auth: colab })).status, 403);
 });

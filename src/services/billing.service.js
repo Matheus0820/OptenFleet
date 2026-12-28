@@ -9,6 +9,24 @@ export const DESCONTO_ANUAL_PCT = 20;
 
 export const CATALOGO_PLANOS = [
     {
+        id: 'Gratuito',
+        nome: 'Gratuito',
+        tagline: 'Use sem cartão e sem assinatura para testar e operar frotas micro.',
+        destaque: false,
+        gratuito: true,
+        precoMensal: 0,
+        precoAnualMensal: 0,
+        precoAnualTotal: 0,
+        limites: LIMITES_POR_PLANO.Gratuito,
+        recursos: [
+            'Até 2 veículos ativos e 1 usuário com login',
+            'Até 5 rotas otimizadas/mês (Diário)',
+            'Mapa interativo Opt.en com ruas reais (OSRM)',
+            'Tarifas regionais ANP/ANEEL e exportação Maps/Waze/CSV',
+            'Sem cartão de crédito · sem expiração',
+        ],
+    },
+    {
         id: 'Starter',
         nome: 'Starter',
         tagline: 'Ideal para operações enxutas e pequenas frotas.',
@@ -155,6 +173,9 @@ class BillingService {
 
     static async criarCheckout({ empresaId, plano, ciclo = 'MENSAL', formaPagamento = 'PIX', usuario }) {
         if (!PLANOS_EMPRESA.includes(plano)) throw httpError(400, 'Plano inválido.');
+        if (plano === 'Gratuito') {
+            throw httpError(400, 'O plano Gratuito não exige checkout. Use a ativação gratuita direta.');
+        }
         if (!CICLOS_COBRANCA.includes(ciclo)) throw httpError(400, 'Ciclo de cobrança inválido.');
         if (!FORMAS_PAGAMENTO.includes(formaPagamento)) throw httpError(400, 'Forma de pagamento inválida.');
 
@@ -284,6 +305,25 @@ class BillingService {
         const paga = await this.confirmarPagamentoFatura(fatura);
         const resumo = await this.obterResumoAssinatura(empresaId);
         return { fatura: formatarFatura(paga), resumo };
+    }
+
+    static async ativarPlanoGratuito(empresaId) {
+        const empresa = await Empresa.findById(empresaId);
+        if (!empresa) throw naoEncontrado('Empresa');
+
+        empresa.plano = 'Gratuito';
+        empresa.limites = { ...LIMITES_POR_PLANO.Gratuito };
+        empresa.status = 'ATIVA';
+        empresa.trialAte = null;
+        empresa.billing = {
+            ...(empresa.billing ?? {}),
+            provedor: this.modoGateway(),
+            ciclo: 'MENSAL',
+            proximaCobrancaEm: null,
+            gracePeriodAte: null,
+        };
+        await empresa.save();
+        return this.obterResumoAssinatura(empresaId);
     }
 
     static validarTokenWebhookAsaas(tokenRecebido) {

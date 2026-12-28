@@ -347,6 +347,8 @@ test('Fase 5 imprevistos viários e recálculo inteligente: só sugere desvio qu
 });
 
 test('Fase 6 Billing (Asaas + Modo Simulado): cálculo de planos mensal/anual e validação segura de token webhook', () => {
+    assert.equal(calcularValorAssinatura('Gratuito', 'MENSAL'), 0);
+    assert.equal(calcularValorAssinatura('Gratuito', 'ANUAL'), 0);
     assert.equal(calcularValorAssinatura('Starter', 'MENSAL'), 149);
     assert.equal(calcularValorAssinatura('Pro', 'MENSAL'), 349);
     assert.equal(calcularValorAssinatura('Pro', 'ANUAL'), 3348);

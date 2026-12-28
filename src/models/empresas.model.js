@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 
 export const STATUS_EMPRESA = ['TRIAL', 'ATIVA', 'SUSPENSA'];
-export const PLANOS_EMPRESA = ['Starter', 'Pro', 'Enterprise'];
+export const PLANOS_EMPRESA = ['Gratuito', 'Starter', 'Pro', 'Enterprise'];
 
 export const LIMITES_POR_PLANO = {
+    Gratuito: { maxVeiculos: 2, maxUsuarios: 1, maxRotasMes: 5 },
     Starter: { maxVeiculos: 5, maxUsuarios: 3, maxRotasMes: 30 },
     Pro: { maxVeiculos: 20, maxUsuarios: 15, maxRotasMes: 200 },
     Enterprise: { maxVeiculos: 500, maxUsuarios: 200, maxRotasMes: 5000 },
